@@ -2,7 +2,8 @@
   // osd_fonts: two parts. The flight controller's overlay, one font per flight controller: a preset,
   // or a font sheet (.png, .mcm) or a TTF turned here into that controller's two finished atlases
   // (.dpf). The goggles' own readouts: one typeface, and any font file turned into an atlas (.ofa).
-  // The goggles convert nothing: both files hold the finished pixels.
+  // The goggles convert nothing: both files hold the finished pixels. And DJI's own OSD elements
+  // that can be hidden, one switch each (the hide_* settings).
   import type { PanelClient } from "#tg/panel";
   import { ATLASES, buildFcFile, gridGlyphs, sheetGlyphs, type Fc } from "./atlas.ts";
   import { drawRow, loadFontFace, ttfGlyphs } from "./canvas.ts";
@@ -22,6 +23,8 @@
   const maxKb = $derived(manifest.data?.goggles_pack?.max_kb ?? 512);
   let pick = $state<Record<Fc, string>>({ bf: "dji", inav: "dji" });
   let gfont = $state("dji");
+  const hideKeys = Object.keys(manifest.config ?? {}).filter((k) => k.startsWith("hide_"));
+  let hidden = $state<Record<string, boolean>>({});
   let working = $state("");
   let note = $state({ part: "", text: "" });
   let canvas = $state<Record<Fc, HTMLCanvasElement | undefined>>({ bf: undefined, inav: undefined });
@@ -87,6 +90,7 @@
     client.getConfig().then((c) => {
       for (const fc of FCS) pick[fc] = c[FC[fc].key] ?? String(manifest.config?.[FC[fc].key]?.default ?? "dji");
       gfont = c.goggles_font ?? String(manifest.config?.goggles_font?.default ?? "dji");
+      for (const k of hideKeys) hidden[k] = (c[k] ?? (manifest.config?.[k]?.default ? "1" : "0")) === "1";
     }).catch((e) => { error = errText(e); });
   });
 
@@ -94,6 +98,11 @@
     await client.setConfig({ [key]: value });
     const fc = FCS.find((f) => FC[f].key === key);
     if (fc) pick[fc] = value; else gfont = value;
+  }
+
+  async function setHidden(key: string, on: boolean) {
+    await client.setConfig({ [key]: on ? "1" : "0" });
+    hidden[key] = on;
   }
 
   /** A font sheet in this flight controller's code map: Betaflight's has 256 glyphs, INAV's 512. */
@@ -227,6 +236,17 @@
     {#if working === "goggles"}<span class="small">Converting…</span>{/if}
     {#if note.part === "goggles"}<span class="small muted">{note.text}</span>{/if}
   </div>
+  {#if hideKeys.length}
+    <h4>DJI's own OSD elements</h4>
+    {#each hideKeys as k (k)}
+      <div class="field">
+        <label class="small check">
+          <input type="checkbox" checked={hidden[k] ?? false} onchange={(e) => void setHidden(k, e.currentTarget.checked).catch((e) => { error = errText(e); })} disabled={busy} />
+          {manifest.config?.[k]?.label ?? k}</label>
+        <span class="small muted">{manifest.config?.[k]?.help}</span>
+      </div>
+    {/each}
+  {/if}
   {#if error}<p class="small" role="alert">{error}</p>{/if}
 </div>
 
@@ -236,4 +256,5 @@
   .field { display: grid; gap: 4px; max-width: 460px; }
   h4 { margin: 4px 0 0; font-size: 0.95em; }
   label.small { display: grid; gap: 5px; font-weight: 560; }
+  label.check { display: flex; align-items: center; gap: 8px; }
 </style>

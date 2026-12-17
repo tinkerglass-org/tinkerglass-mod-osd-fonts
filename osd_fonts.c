@@ -29,7 +29,8 @@
  * live view, and asks it to re-read its atlas.
  *
  * The goggles' own OSD text (voltage, battery, timer, bitrate) is a different path, the font engine's
- * glyphs: goggles_font.c serves those from an .ofa atlas, set by `goggles_font`.
+ * glyphs: goggles_font.c serves those from an .ofa atlas, set by `goggles_font`. osd_hide.c hides
+ * whole elements of that OSD, set by the `hide_*` settings.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -45,6 +46,8 @@ TG_MOD("osd_fonts");
 #include "dpf.h"
 
 int goggles_font_init(const tg_host *host);    /* goggles_font.c */
+int osd_hide_init(const tg_host *host);        /* osd_hide.c */
+void osd_hide_changed(int what);
 
 /* ---- what we hand the engine -------------------------------------------------- */
 
@@ -242,6 +245,7 @@ __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
     H = host;
     g_display = H->service_get(TG_SERVICE_DISPLAY, 2);
     apply_config();
+    osd_hide_init(host);
     return goggles_font_init(host);
 }
 
@@ -249,6 +253,7 @@ __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
  * atlas (see reload_on_ui). While there is no view (none seen yet, or the last one destroyed), the
  * change lands with the next OSD session instead. */
 __attribute__((visibility("default"))) void tg_mod_changed(int what) {
+    osd_hide_changed(what);
     if (!(what & (TG_CHANGED_CONFIG | TG_CHANGED_DATA))) return;
     int was = __atomic_load_n(&g_at, __ATOMIC_ACQUIRE) != NULL;
     int now = apply_config();

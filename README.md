@@ -1,14 +1,17 @@
 # osd_fonts
 
-Choose the typefaces of the OSD. Two parts, each with its own settings, that work independently:
+Choose the typefaces of the OSD, and hide some of DJI's own OSD elements. Three parts, each with
+its own settings, that work independently:
 
 - **The flight controller's overlay** (`bf_font`, `inav_font`): what a Betaflight or INAV flight
   shows (`410 MA/h/KM`, `fly mn`, `ALT 32 M`, `LQ`, `km/h`, the battery and the signal bars).
 - **The goggles' own readouts** (`goggles_font`): the voltage, battery, timer and bitrate the
   goggles draw themselves.
+- **DJI's own OSD elements** (`hide_*`): elements of the goggles' own OSD hidden one by one.
 
-Both are drawn by different paths of the UI, so the mod has one hook for each (`osd_fonts.c`,
-`goggles_font.c`). The rest of the UI is not touched, and nothing is written to disk.
+The fonts are drawn by different paths of the UI, so the mod has one hook for each (`osd_fonts.c`,
+`goggles_font.c`); hiding is a third (`osd_hide.c`). The rest of the UI is not touched, and nothing
+is written to disk.
 
 ## The flight controller's overlay
 
@@ -173,5 +176,37 @@ host-tested; it and both parts active in one UI are not yet validated on the gog
 
 Sources, commits and licences of the bundled art: [FONTS.md](FONTS.md). The bundle installs
 that file and the licence texts next to the assets.
+
+## DJI's own OSD elements
+
+One live switch per element, off by default:
+
+| Setting | Element | Class (fw 01.00.1600) |
+|---|---|---|
+| `hide_aircraft_battery` | the aircraft's battery: its voltage, percentage or time, as chosen in DJI's display settings | `DuOSDUavBatteryGroup` |
+
+Each element is one direct child of the OSD view (`DuOSDView`), found by its exact class (for
+`DuOSDUavBatteryGroup` this comes from static analysis of fw 01.00.1600; if the class is not found
+there, the switch changes nothing). It is hidden
+through its **opacity only**, the way core.display suppresses the UI's background and the analog
+mod hides the OSD while the radio is analog (`bgsupp.h`): its visibility is the UI's own state.
+The element stays in the layout and keeps its data; it is drawn fully transparent. A UI that
+changes its opacity meanwhile keeps it hidden, and that value is the one restored when the switch
+is turned off.
+
+`osd_hide.c` wraps `CoreRoot__DoesNeedUpdate`, which the UI's main loop calls once per round, and
+applies the settings every third round. With every switch off it does nothing else, and if a
+symbol is missing (another firmware) it leaves the OSD alone. A low-battery state colours the
+battery readout, so that colouring is hidden with it; DJI's notifications are not part of the OSD
+view and stay. Warnings, obstacle avoidance and notifications are not offered.
+
+```sh
+./tg config osd_fonts hide_aircraft_battery=1   # 0 shows it again; live, no UI reload
+```
+
+The host test (`test/hide.test.ts`) covers that off touches nothing, only the listed class is
+changed, and the UI's own opacity is restored. **Not yet validated on the goggles** in this form.
+A local stopgap hid the same readout's voltage text and icon on the goggles (fw 01.00.1600) through
+their visibility; the opacity path is the one the analog mod uses on the same OSD view.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
