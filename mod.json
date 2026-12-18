@@ -24,6 +24,9 @@
     }
   },
   "assets": [
+    "LICENSE",
+    "NOTICE",
+    "THIRD-PARTY-NOTICES",
     "assets/*.dpf",
     "assets/*.ofa",
     "FONTS.md",
