@@ -33,13 +33,13 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
 #include "tg.h"
+#include "ui_symbols.h"
 
 TG_MOD("osd_fonts");
 
@@ -117,13 +117,12 @@ static unsigned g_served;
 
 static int canvas_of(const char *sheet) { return strstr(sheet, "INAV") ? CANVAS_INAV : CANVAS_BF; }
 
-/* resolve DJI's four atlas descriptors once (their symbols are GLOBAL DEFAULT, so dlsym sees
- * them); we compare them by address to recognise the atlases the UI asks for */
+/* Compare descriptors by address, even when the UI library is local to its loader. */
 static void stock_resolve(void) {
     if (g_stock_ready) return;
     g_stock_ready = 1;
     for (int k = 0; k < ATLASES; k++) {
-        g_stock[k] = dlsym(RTLD_NEXT, ATLAS_NAMES[k]);
+        g_stock[k] = UI_RESOURCE(ATLAS_NAMES[k]);
         if (!g_stock[k]) TG_LOG(H, TG_WARN, "%s not found; that atlas stays DJI's", ATLAS_NAMES[k]);
     }
 }
@@ -268,7 +267,7 @@ static void build_atlas(int i) {
 
 __attribute__((visibility("default"))) void *EwLoadResource(const void *res, const void *vmt) {
     static void *(*real)(const void *, const void *);
-    if (!real) real = (void *(*)(const void *, const void *))dlsym(RTLD_NEXT, "EwLoadResource");
+    if (!real) real = (void *(*)(const void *, const void *))UI_NEXT(EwLoadResource);
     if (!real) return 0;
 
     if (g_enabled && res && g_at) {
@@ -293,7 +292,7 @@ __attribute__((visibility("default"))) void *EwLoadResource(const void *res, con
  * (until DuDisplayPortView__Done below forgets it). */
 __attribute__((visibility("default"))) void DuDisplayPortView_onConfigChanged(void *view) {
     static void (*real)(void *);
-    if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_onConfigChanged");
+    if (!real) real = (void (*)(void *))UI_NEXT(DuDisplayPortView_onConfigChanged);
     __atomic_store_n(&g_view, view, __ATOMIC_RELEASE);
     if (real) real(view);
 }
@@ -302,7 +301,7 @@ __attribute__((visibility("default"))) void DuDisplayPortView_onConfigChanged(vo
  * calls into a destroyed object. Only the remembered one is cleared, never a newer view. */
 __attribute__((visibility("default"))) void DuDisplayPortView__Done(void *view) {
     static void (*real)(void *);
-    if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView__Done");
+    if (!real) real = (void (*)(void *))UI_NEXT(DuDisplayPortView__Done);
     void *expected = view;
     __atomic_compare_exchange_n(&g_view, &expected, NULL, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     if (real) real(view);
@@ -314,7 +313,7 @@ __attribute__((visibility("default"))) void DuDisplayPortView__Done(void *view) 
 static void reload_on_ui(void *arg) {
     (void)arg;
     void *view = __atomic_load_n(&g_view, __ATOMIC_ACQUIRE);
-    void (*real)(void *) = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_onConfigChanged");
+    void (*real)(void *) = (void (*)(void *))UI_NEXT(DuDisplayPortView_onConfigChanged);
     if (view && real) real(view);
 }
 
