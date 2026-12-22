@@ -122,6 +122,7 @@ static void stock_resolve(void) {
     if (g_stock_ready) return;
     g_stock_ready = 1;
     for (int k = 0; k < ATLASES; k++) {
+        if (g_stock[k]) continue;
         g_stock[k] = UI_RESOURCE(ATLAS_NAMES[k]);
         if (!g_stock[k]) TG_LOG(H, TG_WARN, "%s not found; that atlas stays DJI's", ATLAS_NAMES[k]);
     }
@@ -293,6 +294,11 @@ __attribute__((visibility("default"))) void *EwLoadResource(const void *res, con
 __attribute__((visibility("default"))) void DuDisplayPortView_onConfigChanged(void *view) {
     static void (*real)(void *);
     if (!real) real = (void (*)(void *))UI_NEXT(DuDisplayPortView_onConfigChanged);
+#ifdef TG_FLAT
+    /* The N3 may load atlas descriptors after the first unrelated resource request.
+     * Retry missing descriptors once per new view, outside the per-resource path. */
+    if (view && view != __atomic_load_n(&g_view, __ATOMIC_ACQUIRE)) g_stock_ready = 0;
+#endif
     __atomic_store_n(&g_view, view, __ATOMIC_RELEASE);
     if (real) real(view);
 }
