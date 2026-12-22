@@ -347,7 +347,13 @@ static dpack *resolve(const char *kind, const char *value, int canvas, const cha
 }
 
 static void apply_config(void) {
-    char font[64] = "auto", icons[64] = "auto", files[256], data[256];
+#ifdef TG_FLAT
+    /* If the N3 trial cannot read its schema, leave both layers stock. */
+    char font[64] = "dji", icons[64] = "dji";
+#else
+    char font[64] = "auto", icons[64] = "auto";
+#endif
+    char files[256], data[256];
 
     H->cfg_get(NULL, "font", font, sizeof font);
     H->cfg_get(NULL, "icons", icons, sizeof icons);

@@ -18,7 +18,7 @@ linuxC.test("local and global UI libraries preserve stock resources, glyphs and 
         "-o", dir + "/lookup", "-ldl", "-pthread", "-lm");
       const driver = dir + "/lookup";
       const prefix = root ? ["-L", resolve(root, "usr/aarch64-linux-gnu"), driver] : [];
-      execFileSync(root ? "qemu-aarch64" : driver, [...prefix, dir + "/fixture.so"], { timeout: 5000 });
+      execFileSync(root ? "qemu-aarch64" : driver, [...prefix, dir + "/fixture.so"], { timeout: 5000, cwd: import.meta.dirname });
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
