@@ -184,3 +184,18 @@ Sources, commits and licences of the bundled art: [FONTS.md](FONTS.md). The bund
 that file and the licence texts next to the assets.
 
 SPDX-License-Identifier: AGPL-3.0-or-later
+
+## N3 development checks
+
+The lookup fixture loads a private UI library after an initial resource miss.
+It checks descriptor identity, glyph metrics and view lifetime. To run it under
+QEMU from the core root, put `aarch64-linux-gnu-gcc` and `qemu-aarch64` on PATH
+and set `OSD_ARM_SYSROOT` to the root containing `usr/aarch64-linux-gnu/lib`.
+For a Debian system installation use the following command.
+
+```sh
+OSD_ARM_SYSROOT=/ pnpm exec node --import tsx --import ./host/leftovers.ts --test mods-external/osd-fonts/test/lookup.test.ts
+```
+
+Actual N3 glyph rendering, live reload and restoration of stock icons still
+need verification on firmware 01.00.0900.

@@ -33,12 +33,12 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "tg.h"
+#include "ui_symbols.h"
 
 TG_MOD("osd_fonts");
 
@@ -100,13 +100,13 @@ static const tg_display_api *g_display;   /* core.display, for ui_post */
 static void *g_view;                      /* the live DisplayPort view, NULL once it is destroyed */
 static unsigned g_served;
 
-/* resolve DJI's four atlas descriptors once (their symbols are GLOBAL DEFAULT, so dlsym sees
- * them); we compare them by address to recognise the atlases the UI asks for */
+/* Compare descriptors by address even when the UI library is local to its loader. */
 static void stock_resolve(void) {
     if (g_stock_ready) return;
     g_stock_ready = 1;
     for (int k = 0; k < ATLASES; k++) {
-        g_stock[k] = dlsym(RTLD_NEXT, ATLAS[k].name);
+        if (g_stock[k]) continue;
+        g_stock[k] = UI_RESOURCE(ATLAS[k].name);
         if (!g_stock[k]) TG_LOG(H, TG_WARN, "%s not found; that atlas stays DJI's", ATLAS[k].name);
     }
 }
@@ -136,7 +136,7 @@ static void atlas_fill(atlas *a, int i, dpack *p, const dsheet *s) {
 
 __attribute__((visibility("default"))) void *EwLoadResource(const void *res, const void *vmt) {
     static void *(*real)(const void *, const void *);
-    if (!real) real = (void *(*)(const void *, const void *))dlsym(RTLD_NEXT, "EwLoadResource");
+    if (!real) real = (void *(*)(const void *, const void *))UI_NEXT(EwLoadResource);
     if (!real) return 0;
 
     const atlas *at = __atomic_load_n(&g_at, __ATOMIC_ACQUIRE);
@@ -158,7 +158,12 @@ __attribute__((visibility("default"))) void *EwLoadResource(const void *res, con
  * (until DuDisplayPortView__Done below forgets it). */
 __attribute__((visibility("default"))) void DuDisplayPortView_onConfigChanged(void *view) {
     static void (*real)(void *);
-    if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_onConfigChanged");
+    if (!real) real = (void (*)(void *))UI_NEXT(DuDisplayPortView_onConfigChanged);
+#ifdef TG_FLAT
+    /* The N3 may load atlas descriptors after the first unrelated resource request.
+     * Retry missing descriptors once per new view, outside the per-resource path. */
+    if (view && view != __atomic_load_n(&g_view, __ATOMIC_ACQUIRE)) g_stock_ready = 0;
+#endif
     __atomic_store_n(&g_view, view, __ATOMIC_RELEASE);
     if (real) real(view);
 }
@@ -167,7 +172,7 @@ __attribute__((visibility("default"))) void DuDisplayPortView_onConfigChanged(vo
  * calls into a destroyed object. Only the remembered one is cleared, never a newer view. */
 __attribute__((visibility("default"))) void DuDisplayPortView__Done(void *view) {
     static void (*real)(void *);
-    if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView__Done");
+    if (!real) real = (void (*)(void *))UI_NEXT(DuDisplayPortView__Done);
     void *expected = view;
     __atomic_compare_exchange_n(&g_view, &expected, NULL, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     if (real) real(view);
@@ -179,7 +184,7 @@ __attribute__((visibility("default"))) void DuDisplayPortView__Done(void *view) 
 static void reload_on_ui(void *arg) {
     (void)arg;
     void *view = __atomic_load_n(&g_view, __ATOMIC_ACQUIRE);
-    void (*real)(void *) = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_onConfigChanged");
+    void (*real)(void *) = (void (*)(void *))UI_NEXT(DuDisplayPortView_onConfigChanged);
     if (view && real) real(view);
 }
 
