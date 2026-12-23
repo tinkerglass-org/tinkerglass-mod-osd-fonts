@@ -62,10 +62,11 @@ change land with the next OSD session instead. A new upload is picked up the sam
 one is not served.
 
 In the app, each flight controller has a font list and an upload: a font sheet (msp-osd /
-Walksnail `.png`, MAX7456 `.mcm`; 256 glyphs for Betaflight, 512 for INAV) becomes the whole file,
-symbols and colour included; a `.ttf`/`.otf` gives only the text, over the symbols of the preset
-chosen at the time (the controller's own set while that is `dji` or `uploaded`). Uploads are
-limited to the slot's `max_kb`.
+Walksnail `.png`, msp-osd `.bin` from before 0.12, MAX7456 `.mcm`; 256 glyphs for Betaflight, 512
+for INAV, which as `.bin` is a pair to pick together: `font_inav.bin` and `font_inav_2.bin`) becomes the
+whole file, symbols and colour included; a `.ttf`/`.otf` gives only the text, over the symbols of
+the preset chosen at the time (the controller's own set while that is `dji` or `uploaded`). Uploads
+are limited to the slot's `max_kb`.
 
 ### The presets
 

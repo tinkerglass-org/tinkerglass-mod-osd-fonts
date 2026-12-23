@@ -8,7 +8,7 @@
   "name": "OSD Fonts",
   "version": "0.5.0",
   "summary": "Choose the typefaces of the OSD: the flight controller's overlay (Betaflight / INAV) and the goggles' own readouts.",
-  "description": "Two independent parts. The overlay a Betaflight or INAV flight shows is drawn by the goggles from four bitmap font atlases (MxDisplayPortBF/INAV HD/Auto): the mod serves finished atlases in their place, one choice per flight controller: Betaflight's MAX7456 fonts (betaflight, clarity, default, bold, digital, large, vision), INAV's HD character set or a hyperlegible typeface, each with that flight controller's own symbols, or your own font sheet (.png, .mcm) or TTF, converted in the app. Colour is kept. dji serves nothing and leaves DJI's own atlases. The goggles' own OSD text (the voltage, battery, timer and bitrate readouts) is drawn from four font faces: the mod serves their glyphs from an atlas - INAV's 24x36 set, Atkinson Hyperlegible or your own font - with DJI's spacing, and DJI's icons stay. The rest of the UI is not touched, and nothing is written to disk, so switching back to DJI's is exact.",
+  "description": "Two independent parts. The overlay a Betaflight or INAV flight shows is drawn by the goggles from four bitmap font atlases (MxDisplayPortBF/INAV HD/Auto): the mod serves finished atlases in their place, one choice per flight controller: Betaflight's MAX7456 fonts (betaflight, clarity, default, bold, digital, large, vision), INAV's HD character set or a hyperlegible typeface, each with that flight controller's own symbols, or your own font sheet (.png, .bin, .mcm) or TTF, converted in the app. Colour is kept. dji serves nothing and leaves DJI's own atlases. The goggles' own OSD text (the voltage, battery, timer and bitrate readouts) is drawn from four font faces: the mod serves their glyphs from an atlas - INAV's 24x36 set, Atkinson Hyperlegible or your own font - with DJI's spacing, and DJI's icons stay. The rest of the UI is not touched, and nothing is written to disk, so switching back to DJI's is exact.",
   "images": [
     "docs/screenshots/example1.png",
     "docs/screenshots/example2.png",
@@ -45,14 +45,14 @@
       "accept": ".dpf,application/octet-stream",
       "file": "osd_fonts-bf.dpf",
       "max_kb": 1024,
-      "help": "Made in the app from a font sheet (.png, .mcm) or a TTF; bf_font=uploaded serves it."
+      "help": "Made in the app from a font sheet (.png, .bin, .mcm) or a TTF; bf_font=uploaded serves it."
     },
     "inav_pack": {
       "label": "Your own INAV overlay font (.dpf)",
       "accept": ".dpf,application/octet-stream",
       "file": "osd_fonts-inav.dpf",
       "max_kb": 2560,
-      "help": "Made in the app from a font sheet (.png, .mcm) or a TTF; inav_font=uploaded serves it."
+      "help": "Made in the app from a font sheet (.png, .bin, .mcm) or a TTF; inav_font=uploaded serves it."
     },
     "goggles_pack": {
       "label": "Your own goggles OSD typeface (.ofa)",
