@@ -1,58 +1,76 @@
 <script lang="ts">
-  // osd_fonts: two parts, two sections. The flight controller's overlay: its typeface and its symbols,
-  // independently, and any font file turned into a text layer (.dpf). The goggles' own readouts: one
-  // typeface, and any font file turned into an atlas (.ofa). The goggles cannot rasterise a font:
-  // both files hold the finished pixels.
+  // osd_fonts: two parts. The flight controller's overlay, one font per flight controller: a preset,
+  // or a font sheet (.png, .mcm) or a TTF turned here into that controller's two finished atlases
+  // (.dpf). The goggles' own readouts: one typeface, and any font file turned into an atlas (.ofa).
+  // The goggles convert nothing: both files hold the finished pixels.
   import type { PanelClient } from "#tg/panel";
-  import { drawRow, fontToTextLayer, loadFontFace, readSheets } from "./dpf.ts";
+  import { ATLASES, buildFcFile, gridGlyphs, rebuildFcFile, sheetGlyphs, type Fc } from "./atlas.ts";
+  import { drawRow, loadFontFace, ttfGlyphs } from "./canvas.ts";
+  import { readSheets } from "./dpf.ts";
+  import { decodeMcm, decodeSheetPng, type CellGrid } from "./fontsheet.ts";
   import { buildOfa, drawSample, fontToFaces, ofaGlyphs } from "./ofa.ts";
 
   let { client }: { client: PanelClient } = $props();
   const manifest = client.manifest;
 
-  const fonts = $derived(manifest.config?.font?.options ?? []);
-  const icons = $derived(manifest.config?.icons?.options ?? []);
+  const FC = {
+    bf: { key: "bf_font", slot: "bf_pack", title: "Betaflight overlay", native: "betaflight", battery: 0x90 },
+    inav: { key: "inav_font", slot: "inav_pack", title: "INAV overlay", native: "inav", battery: 0x63 },
+  } as const;
+  const FCS = ["bf", "inav"] as const;
   const gfonts = $derived(manifest.config?.goggles_font?.options ?? []);
   const maxKb = $derived(manifest.data?.goggles_pack?.max_kb ?? 512);
-  let font = $state("auto");
-  let icon = $state("auto");
+  let pick = $state<Record<Fc, string>>({ bf: "dji", inav: "dji" });
   let gfont = $state("dji");
+  // counts uploads: a new file under the same choice redraws its preview
+  let uploads = $state({ bf: 0, inav: 0, goggles: 0 });
   let working = $state("");
   let note = $state({ part: "", text: "" });
-  let canvas: HTMLCanvasElement | undefined = $state();
+  let canvas = $state<Record<Fc, HTMLCanvasElement | undefined>>({ bf: undefined, inav: undefined });
+  let previewNote = $state<Record<Fc, string>>({ bf: "", inav: "" });
   let gcanvas: HTMLCanvasElement | undefined = $state();
-  let previewError = $state("");
   let gpreviewNote = $state("");
   let error = $state("");
   const busy = $derived(!!working);
 
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const atlasBytes = (fc: Fc, name: string) => (name === "uploaded" ? client.readData(FC[fc].slot) : client.asset(`assets/${fc}-${name}.dpf`));
+  const isPreset = (name: string) => name !== "dji" && name !== "uploaded";
 
-  // what the overlay will look like: the chosen text layer, read from the goggles and drawn with
-  // the codes a Betaflight OSD sends (a text layer's cells are the ASCII slots only)
-  const SAMPLE = "ALT 32M  LQ 99  0.0V 99%";
-  const native = (name: string) => (name === "auto" ? "inav" : name);
-  const layerPath = (name: string) => `assets/text-${name}.dpf`;
-
-  $effect(() => {
-    const name = native(font);
-    if (!canvas) return;
-    let live = true;
-    previewError = "";
-    (async () => {
-      const bytes = name === "uploaded" ? await client.readData("pack") : await client.asset(layerPath(name));
-      if (!bytes?.length) throw new Error("no such layer on the goggles");
-      const sheet = readSheets(bytes)[0];
-      if (!live) return;
-      drawRow(canvas!, sheet, [...SAMPLE].map((ch) => ch.charCodeAt(0)));
-    })().catch((e) => { if (live) previewError = errText(e); });
-    return () => { live = false; };
-  });
+  // what the overlay will look like: the chosen file's HD atlas, read from the goggles and drawn
+  // with the codes a flight sends (text, then the battery ladder)
+  const SAMPLE = "ALT 32M  LQ 99  0.0V ";
+  for (const fc of FCS) {
+    $effect(() => {
+      const name = pick[fc];
+      const el = canvas[fc];
+      void uploads[fc];
+      if (!el) return;
+      let live = true;
+      previewNote[fc] = "";
+      if (name === "dji") {
+        el.width = el.height = 0;
+        previewNote[fc] = "DJI's own atlas: nothing is served.";
+        return;
+      }
+      (async () => {
+        const bytes = await atlasBytes(fc, name);
+        if (!bytes?.length) throw new Error(name === "uploaded" ? "nothing uploaded yet" : "not on the goggles");
+        const [sheet] = readSheets(bytes, ATLASES[fc][0].name);
+        if (!sheet) throw new Error(`no ${ATLASES[fc][0].name} in the file`);
+        const codes = [...SAMPLE].map((ch) => ch.charCodeAt(0));
+        for (let k = 0; k < 7; k++) codes.push(FC[fc].battery + k);
+        if (live) drawRow(el, sheet, codes);
+      })().catch((e) => { if (live) { el.width = el.height = 0; previewNote[fc] = `no preview: ${errText(e)}`; } });
+      return () => { live = false; };
+    });
+  }
 
   // the goggles' readouts: the chosen atlas, read back from the goggles and drawn with the 32 px face
   const GSAMPLE = "15.2V 99% 12:34 RC 9 Mbps";
   $effect(() => {
     const name = gfont;
+    void uploads.goggles;
     if (!gcanvas) return;
     let live = true;
     gpreviewNote = "";
@@ -71,23 +89,49 @@
 
   $effect(() => {
     client.getConfig().then((c) => {
-      font = c.font ?? String(manifest.config?.font?.default ?? "auto");
-      icon = c.icons ?? String(manifest.config?.icons?.default ?? "auto");
+      for (const fc of FCS) pick[fc] = c[FC[fc].key] ?? String(manifest.config?.[FC[fc].key]?.default ?? "dji");
       gfont = c.goggles_font ?? String(manifest.config?.goggles_font?.default ?? "dji");
     }).catch((e) => { error = errText(e); });
   });
 
-  async function set(key: "font" | "icons" | "goggles_font", value: string) {
+  async function set(key: string, value: string) {
     await client.setConfig({ [key]: value });
-    if (key === "font") font = value; else if (key === "icons") icon = value; else gfont = value;
+    const fc = FCS.find((f) => FC[f].key === key);
+    if (fc) pick[fc] = value; else gfont = value;
   }
 
-  /** The overlay's typeface: a font file becomes a text layer; the change is live. */
-  async function convertOverlay(file: File) {
-    const layer = fontToTextLayer(await loadFontFace(file));
-    await client.writeData("pack", layer);
-    await set("font", "uploaded");
-    note = { part: "overlay", text: `${file.name}: ${(layer.length / 1024).toFixed(0)} KB written to the goggles.` };
+  /** A font sheet in this flight controller's code map: Betaflight's has 256 glyphs, INAV's 512. */
+  function sheetFor(fc: Fc, grid: CellGrid, name: string): CellGrid {
+    if (fc === "inav" && grid.count < 512) throw new Error(`${name} has ${grid.count} glyphs; an INAV font has 512 (is it a Betaflight font?)`);
+    if (fc === "bf" && grid.count > 256 && grid.format === "mcm") throw new Error(`${name} has ${grid.count} glyphs, INAV's layout; use it for the INAV overlay`);
+    return grid;
+  }
+
+  /** A file for `fc`'s two atlases from what was picked: a font sheet becomes all of it; a font
+   *  file's ASCII cells go over the symbols of the preset chosen now (the canvas's own set when
+   *  that is dji or uploaded); a .dpf is checked and written again. */
+  async function atlasFile(fc: Fc, file: File): Promise<Uint8Array> {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const inav = fc === "inav";
+    if (/\.dpf$/i.test(file.name)) return rebuildFcFile(fc, bytes);
+    if (/\.mcm$/i.test(file.name)) return buildFcFile(fc, gridGlyphs(sheetFor(fc, decodeMcm(bytes), file.name), inav));
+    if (/\.png$/i.test(file.name)) return buildFcFile(fc, gridGlyphs(sheetFor(fc, decodeSheetPng(bytes), file.name), inav));
+    const from = isPreset(pick[fc]) ? pick[fc] : FC[fc].native;
+    const preset = await atlasBytes(fc, from);
+    if (!preset?.length) throw new Error(`the ${from} preset is not on the goggles`);
+    return buildFcFile(fc, sheetGlyphs(readSheets(preset), inav), ttfGlyphs(await loadFontFace(file)));
+  }
+
+  /** The overlay of one flight controller: the file is converted, uploaded and chosen; live. */
+  async function convertOverlay(fc: Fc, file: File) {
+    const out = await atlasFile(fc, file);
+    const slot = manifest.data?.[FC[fc].slot];
+    const limit = slot?.max_kb ?? 512;
+    if (out.length > limit * 1024) throw new Error(`the converted font is ${(out.length / 1024).toFixed(0)} KB, more than the ${limit} KB this slot takes`);
+    await client.writeData(FC[fc].slot, out);
+    uploads[fc]++;
+    await set(FC[fc].key, "uploaded");      // also when chosen already, as the re-upload fix (#60) was validated
+    note = { part: fc, text: `${file.name}: ${(out.length / 1024).toFixed(0)} KB written to the goggles.` };
   }
 
   /** The readouts' typeface: a font file is converted, an .ofa is sent as it is. The mod reads the
@@ -103,17 +147,18 @@
     }
     if (atlas.length > maxKb * 1024) throw new Error(`the atlas is ${(atlas.length / 1024).toFixed(0)} KB, more than ${maxKb} KB`);
     await client.writeData("goggles_pack", atlas);
+    uploads.goggles++;
     let restartNeeded = false;
-    const currentGfont = (await client.getConfig()).goggles_font ?? gfont;
-    if (currentGfont !== "uploaded") await set("goggles_font", "uploaded");
+    const current = (await client.getConfig()).goggles_font ?? gfont;
+    if (current !== "uploaded") await set("goggles_font", "uploaded");
     else {
-      gfont = currentGfont;
+      gfont = current;
       if ((await client.status()).running) restartNeeded = !(await client.requestRestart());
     }
     note = { part: "goggles", text: `${file.name}: ${ofaGlyphs(atlas)![0]} glyphs, ${(atlas.length / 1024).toFixed(0)} KB on the goggles.${restartNeeded ? " Restart the goggles' UI to apply it." : ""}` };
   }
 
-  async function picked(el: HTMLInputElement, part: "overlay" | "goggles") {
+  async function picked(el: HTMLInputElement, part: Fc | "goggles") {
     const f = el.files?.[0];
     el.value = "";
     if (!f) return;
@@ -121,7 +166,7 @@
     error = "";
     note = { part: "", text: "" };
     try {
-      await (part === "overlay" ? convertOverlay(f) : convertGoggles(f));
+      await (part === "goggles" ? convertGoggles(f) : convertOverlay(part, f));
     } catch (e) {
       error = errText(e);
     } finally {
@@ -131,37 +176,33 @@
 </script>
 
 <div class="stack fields">
-  <h4>Flight controller overlay</h4>
-  <div class="field">
-    <span class="small">Preview</span>
-    <canvas bind:this={canvas} class="preview" aria-label="Preview of the overlay typeface"></canvas>
-    {#if previewError}<span class="small muted">no preview: {previewError}</span>{/if}
-  </div>
-  <div class="field">
-    <label class="small">Typeface
-      <select value={font} onchange={(e) => void set("font", e.currentTarget.value).catch((e) => { error = errText(e); })} disabled={busy}>
-        {#each fonts as o (o)}<option value={o}>{o}</option>{/each}
-      </select></label>
-    <span class="small muted">{manifest.config?.font?.help}</span>
-  </div>
-  <div class="field">
-    <label class="small">Symbols
-      <select value={icon} onchange={(e) => void set("icons", e.currentTarget.value).catch((e) => { error = errText(e); })} disabled={busy}>
-        {#each icons as o (o)}<option value={o}>{o}</option>{/each}
-      </select></label>
-    <span class="small muted">{manifest.config?.icons?.help}</span>
-  </div>
-  <div class="field">
-    <label class="small">Your own typeface (.ttf, .otf)
-      <input type="file" accept=".ttf,.otf,font/ttf,font/otf" onchange={(e) => picked(e.currentTarget, "overlay")} disabled={busy} /></label>
-    <span class="small muted">
-      Converted here into the goggles' own atlas format and chosen as <code>uploaded</code>; the
-      symbols keep coming from the setting above. A wide font is shrunk until the widest glyph fits
-      its cell.
-    </span>
-    {#if working === "overlay"}<span class="small">Converting…</span>{/if}
-    {#if note.part === "overlay"}<span class="small muted">{note.text}</span>{/if}
-  </div>
+  {#each FCS as fc (fc)}
+    <h4>{FC[fc].title}</h4>
+    <div class="field">
+      <span class="small">Preview</span>
+      <canvas bind:this={canvas[fc]} class="preview" aria-label="Preview of the {FC[fc].title} font"></canvas>
+      {#if previewNote[fc]}<span class="small muted">{previewNote[fc]}</span>{/if}
+    </div>
+    <div class="field">
+      <label class="small">Font
+        <select value={pick[fc]} onchange={(e) => void set(FC[fc].key, e.currentTarget.value).catch((e) => { error = errText(e); })} disabled={busy}>
+          {#each manifest.config?.[FC[fc].key]?.options ?? [] as o (o)}<option value={o}>{o}</option>{/each}
+        </select></label>
+      <span class="small muted">{manifest.config?.[FC[fc].key]?.help}</span>
+    </div>
+    <div class="field">
+      <label class="small">Your own font (.png sheet, .mcm, .ttf, .otf)
+        <input type="file" accept=".png,.mcm,.ttf,.otf,.dpf,image/png,font/ttf,font/otf,application/octet-stream" onchange={(e) => picked(e.currentTarget, fc)} disabled={busy} /></label>
+      <span class="small muted">
+        Converted here into the goggles' own atlases and chosen as <code>uploaded</code>. A font sheet
+        (msp-osd / Walksnail PNG, MAX7456 .mcm) brings its own symbols, in colour; a .mcm keeps its
+        black outline. A .ttf/.otf gives the letters only: its symbols are those of the font chosen
+        above ({FC[fc].native} while that is dji or uploaded).
+      </span>
+      {#if working === fc}<span class="small">Converting…</span>{/if}
+      {#if note.part === fc}<span class="small muted">{note.text}</span>{/if}
+    </div>
+  {/each}
 
   <h4>Goggles' own readouts</h4>
   <div class="field">

@@ -10,3 +10,5 @@ __pycache__/
 *.o
 *.so
 *.zip
+# made by make-presets.ts
+assets/*.dpf

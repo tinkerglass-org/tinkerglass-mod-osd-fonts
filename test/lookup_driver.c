@@ -8,12 +8,12 @@ int EwFntLoadGlyph(void *, unsigned short, void *);
 int EwFntGetGlyphMetrics(void *, unsigned short, int *, int *, int *, int *, int *);
 
 #ifdef TG_FLAT
-static const char *typeface;
+static const char *selected;
 
 static int setting(const char *mod, const char *key, char *out, int len) {
     (void)mod;
-    if (!typeface || strcmp(key, "font")) return -1;
-    return snprintf(out, len, "%s", typeface);
+    if (!selected || strcmp(key, selected)) return -1;
+    return snprintf(out, len, "%s", "atkinson");
 }
 
 static int folder(int kind, const char *mod, char *out, int len) {
@@ -34,20 +34,18 @@ int main(int argc, char **argv) {
 #ifdef TG_FLAT
     static const tg_host host = { .log = log_missing, .cfg_get = setting, .path = folder };
     H = &host;
-    apply_config();
-    assert(!g_enabled);
-    typeface = "atkinson";
-    apply_config();
-    assert(g_enabled);
-    for (int c = 0; c < 2; c++) assert(g_side[c].text && !g_side[c].icons);
-    typeface = "dji";
-    apply_config();
-    assert(!g_enabled);
-    for (int c = 0; c < 2; c++) assert(!g_side[c].text && !g_side[c].icons);
+    assert(!apply_config() && !g_at);
+    for (int fc = 0; fc < FCS; fc++) {
+        selected = FC_KEY[fc];
+        assert(apply_config() && g_at);
+        for (int i = 0; i < ATLASES; i++) assert(!!g_at[i].served == (ATLAS[i].fc == fc));
+    }
+    selected = NULL;
+    assert(!apply_config() && !g_at);
     stock_resolve();
     assert(!g_stock[0]);
     void *ui = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
-    assert(ui && !dlsym(RTLD_DEFAULT, ATLAS_NAMES[0]));
+    assert(ui && !dlsym(RTLD_DEFAULT, ATLAS[0].name));
     int initial = 0;
     DuDisplayPortView_onConfigChanged(&initial);
     assert(initial == 1);
@@ -57,7 +55,7 @@ int main(int argc, char **argv) {
 #endif
     stock_resolve();
     for (int k = 0; k < ATLASES; k++)
-        assert(g_stock[k] && g_stock[k] == dlsym(ui, ATLAS_NAMES[k]));
+        assert(g_stock[k] && g_stock[k] == dlsym(ui, ATLAS[k].name));
 
     int view = 0, old = 0;
     assert(EwLoadResource(g_stock[0], &view) == &view);
