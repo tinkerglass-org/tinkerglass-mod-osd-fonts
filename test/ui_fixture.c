@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 int MxDisplayPortBFHDFont, MxDisplayPortBFAutoFont, MxDisplayPortINAVHDFont, MxDisplayPortINAVAutoFont;
 
-void *EwLoadResource(const void *resource, const void *vmt) {
-    return resource == &MxDisplayPortBFHDFont ? (void *)vmt : 0;
-}
+/* What the engine was asked to load, so the driver sees whether the mod swapped it. */
+void *EwLoadResource(const void *resource, const void *vmt) { return vmt ? (void *)resource : 0; }
 void DuDisplayPortView_onConfigChanged(void *view) { ++*(int *)view; }
 void DuDisplayPortView__Done(void *view) { *(int *)view = -1; }
-unsigned long EwFntOpen(const void *res) { return (unsigned long)res; }
+/* As the engine does: a font resource is its own handle, anything else is refused. */
+unsigned long EwFntOpen(const void *res) {
+    return res && *(const unsigned *)res == 0x666e7464u ? (unsigned long)res : 0;
+}
 int EwFntIsGlyphAvailable(void *handle, unsigned short code) { return handle && code == '7'; }
 int EwFntLoadGlyph(void *handle, unsigned short code, void *memory) {
     return handle && code == '7' && memory;

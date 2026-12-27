@@ -9,6 +9,8 @@ manifest.platforms = { zv300: "1.0.900" };
 manifest.version += "-n3.alpha.1";
 manifest.maturity = "alpha";
 manifest.default = false;
+// The N3 build includes tg_sym.h, which the SDK has since 1.6.
+manifest.sdk = "^1.6.0";
 delete manifest.images;
 manifest.name = "OSD Fonts (N3 alpha)";
 manifest.summary = "Bench test for Goggles N3 firmware 01.00.0900. Starts with DJI text and symbols on a fresh configuration.";

@@ -100,7 +100,9 @@ static const tg_display_api *g_display;   /* core.display, for ui_post */
 static void *g_view;                      /* the live DisplayPort view, NULL once it is destroyed */
 static unsigned g_served;
 
-/* Compare descriptors by address even when the UI library is local to its loader. */
+/* Compare descriptors by address even when the UI library is local to its loader. A found one is
+ * kept for good: the UI library is never unloaded. A missing one is looked up again when a view
+ * opens or a setting changes (N3). */
 static void stock_resolve(void) {
     if (g_stock_ready) return;
     g_stock_ready = 1;
@@ -185,6 +187,10 @@ static void reload_on_ui(void *arg) {
     (void)arg;
     void *view = __atomic_load_n(&g_view, __ATOMIC_ACQUIRE);
     void (*real)(void *) = (void (*)(void *))UI_NEXT(DuDisplayPortView_onConfigChanged);
+#ifdef TG_FLAT
+    /* This calls DJI's handler, not our hook: give missing descriptors their retry here too. */
+    g_stock_ready = 0;
+#endif
     if (view && real) real(view);
 }
 
