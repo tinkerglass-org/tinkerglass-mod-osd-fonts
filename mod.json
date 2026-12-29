@@ -22,8 +22,8 @@
   "build": {
     "preload": {
       "src": [
-        "osd_fonts.c",
-        "goggles_font.c"
+        "src/mod.c",
+        "src/goggles_font.c"
       ],
       "cflags": [
         "-U_FORTIFY_SOURCE"
