@@ -7,6 +7,8 @@
 //     glyphs in one column each, pages side by side (font_btfl.png: 4 x 256 at 36x54) or, as some
 //     Walksnail sets do, one column of 512 (INAV7_*_24.png: 24x18432). Cells 36x54, 24x36, 12x18.
 //     Naming is not a size hint: msp-osd's font_<fc>.png is 36x54 and font_<fc>_hd.png is 24x36.
+//   - msp-osd .bin (before 0.12): the same art without the PNG, one 256-glyph page per file; a
+//     512-glyph font is a pair, font_inav.bin and font_inav_2.bin.
 //   - MAX7456 .mcm (Betaflight 256 glyphs, INAV 512): 12x18, two bits per pixel.
 //   - INAV configurator glyph folder (resources/osd/digital/default/36x54): one PNG per code.
 //
@@ -93,6 +95,31 @@ export function decodeSheetImage(img: Image, cell?: readonly [number, number]): 
  *  size alone is ambiguous. */
 export function decodeSheetPng(png: Uint8Array, cell?: readonly [number, number]): CellGrid {
   return decodeSheetImage(decodePng(png), cell);
+}
+
+// ---- msp-osd .bin ------------------------------------------------------------------------------
+
+/** msp-osd .bin page(s) -> cell grid. A page is headerless RGBA, 256 cells one after the other, so
+ *  its size alone gives the cell size. The page number is only in the name: `_2.bin` is codes 256-511. */
+export function decodeSheetBin(files: readonly GlyphFile[]): CellGrid {
+  const second = (f: GlyphFile) => /_2\.bin$/i.test(f.name);
+  const pages = [...files].sort((a, b) => Number(second(a)) - Number(second(b)));
+  if (pages.length === 1 && second(pages[0])) throw new Error(`${pages[0].name} is a font's second page; pick the first one with it`);
+  const pair = pages.length === 2 && !second(pages[0]) &&
+    pages[0].name.replace(/\.bin$/i, "_2.bin").toLowerCase() === pages[1].name.toLowerCase();
+  if (pages.length !== 1 && !pair) {
+    throw new Error("a .bin font is one file, or a pair named like font_inav.bin and font_inav_2.bin");
+  }
+  const cells = pages.map((f) => {
+    const cell = SHEET_CELLS.find(([cw, ch]) => f.bytes.length === cw * ch * 4 * 256);
+    if (!cell) throw new Error(`${f.name}: ${f.bytes.length} bytes is not a page of 256 RGBA glyphs of ${SHEET_CELLS.map(([a, b]) => `${a}x${b}`).join(", ")}`);
+    return cell;
+  });
+  const [cw, ch] = cells[0];
+  if (cells.some((c) => c !== cells[0])) throw new Error(`${pages.map((f) => f.name).join(" and ")} have different glyph sizes`);
+  const rgba = new Uint8Array(pages.length * pages[0].bytes.length);
+  pages.forEach((f, i) => rgba.set(f.bytes, i * f.bytes.length));
+  return decodeSheetImage({ w: cw, h: ch * 256 * pages.length, rgba }, cells[0]);
 }
 
 // ---- MAX7456 .mcm ------------------------------------------------------------------------------

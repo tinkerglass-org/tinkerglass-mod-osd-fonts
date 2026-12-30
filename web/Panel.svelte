@@ -1,13 +1,13 @@
 <script lang="ts">
   // osd_fonts: two parts. The flight controller's overlay, one font per flight controller: a preset,
-  // or a font sheet (.png, .mcm) or a TTF turned here into that controller's two finished atlases
-  // (.dpf). The goggles' own readouts: one typeface, and any font file turned into an atlas (.ofa).
+  // or a font sheet (.png, .bin, .mcm) or a TTF turned here into that controller's two finished
+  // atlases (.dpf). The goggles' own readouts: one typeface, and any font file turned into an atlas (.ofa).
   // The goggles convert nothing: both files hold the finished pixels.
   import type { PanelClient } from "#tg/panel";
   import { ATLASES, buildFcFile, gridGlyphs, rebuildFcFile, sheetGlyphs, type Fc } from "./atlas.ts";
   import { drawRow, loadFontFace, ttfGlyphs } from "./canvas.ts";
   import { readSheets } from "./dpf.ts";
-  import { decodeMcm, decodeSheetPng, type CellGrid } from "./fontsheet.ts";
+  import { decodeMcm, decodeSheetBin, decodeSheetPng, type CellGrid } from "./fontsheet.ts";
   import { buildOfa, drawSample, fontToFaces, ofaGlyphs } from "./ofa.ts";
 
   let { client }: { client: PanelClient } = $props();
@@ -110,7 +110,15 @@
   /** A file for `fc`'s two atlases from what was picked: a font sheet becomes all of it; a font
    *  file's ASCII cells go over the symbols of the preset chosen now (the canvas's own set when
    *  that is dji or uploaded); a .dpf is checked and written again. */
-  async function atlasFile(fc: Fc, file: File): Promise<Uint8Array> {
+  async function atlasFile(fc: Fc, files: File[]): Promise<Uint8Array> {
+    const [file] = files;
+    if (files.every((f) => /\.bin$/i.test(f.name))) {
+      const pages = await Promise.all(files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
+      const grid = decodeSheetBin(pages);
+      if (fc === "inav" && grid.count < 512) throw new Error(`${file.name} is one page of 256 glyphs; an INAV font has two: pick it together with its _2.bin`);
+      return buildFcFile(fc, gridGlyphs(grid, fc === "inav"));
+    }
+    if (files.length > 1) throw new Error("pick one file (only a .bin font comes as two)");
     const bytes = new Uint8Array(await file.arrayBuffer());
     const inav = fc === "inav";
     if (/\.dpf$/i.test(file.name)) return rebuildFcFile(fc, bytes);
@@ -123,15 +131,15 @@
   }
 
   /** The overlay of one flight controller: the file is converted, uploaded and chosen; live. */
-  async function convertOverlay(fc: Fc, file: File) {
-    const out = await atlasFile(fc, file);
+  async function convertOverlay(fc: Fc, files: File[]) {
+    const out = await atlasFile(fc, files);
     const slot = manifest.data?.[FC[fc].slot];
     const limit = slot?.max_kb ?? 512;
     if (out.length > limit * 1024) throw new Error(`the converted font is ${(out.length / 1024).toFixed(0)} KB, more than the ${limit} KB this slot takes`);
     await client.writeData(FC[fc].slot, out);
     uploads[fc]++;
     await set(FC[fc].key, "uploaded");      // also when chosen already, as the re-upload fix (#60) was validated
-    note = { part: fc, text: `${file.name}: ${(out.length / 1024).toFixed(0)} KB written to the goggles.` };
+    note = { part: fc, text: `${files.map((f) => f.name).join(" + ")}: ${(out.length / 1024).toFixed(0)} KB written to the goggles.` };
   }
 
   /** The readouts' typeface: a font file is converted, an .ofa is sent as it is. The mod reads the
@@ -159,14 +167,14 @@
   }
 
   async function picked(el: HTMLInputElement, part: Fc | "goggles") {
-    const f = el.files?.[0];
+    const files = [...(el.files ?? [])];
     el.value = "";
-    if (!f) return;
+    if (!files.length) return;
     working = part;
     error = "";
     note = { part: "", text: "" };
     try {
-      await (part === "goggles" ? convertGoggles(f) : convertOverlay(part, f));
+      await (part === "goggles" ? convertGoggles(files[0]) : convertOverlay(part, files));
     } catch (e) {
       error = errText(e);
     } finally {
@@ -191,13 +199,13 @@
       <span class="small muted">{manifest.config?.[FC[fc].key]?.help}</span>
     </div>
     <div class="field">
-      <label class="small">Your own font (.png sheet, .mcm, .ttf, .otf)
-        <input type="file" accept=".png,.mcm,.ttf,.otf,.dpf,image/png,font/ttf,font/otf,application/octet-stream" onchange={(e) => picked(e.currentTarget, fc)} disabled={busy} /></label>
+      <label class="small">Your own font (.png sheet, .bin, .mcm, .ttf, .otf)
+        <input type="file" multiple accept=".png,.bin,.mcm,.ttf,.otf,.dpf,image/png,font/ttf,font/otf,application/octet-stream" onchange={(e) => picked(e.currentTarget, fc)} disabled={busy} /></label>
       <span class="small muted">
         Converted here into the goggles' own atlases and chosen as <code>uploaded</code>. A font sheet
-        (msp-osd / Walksnail PNG, MAX7456 .mcm) brings its own symbols, in colour; a .mcm keeps its
-        black outline. A .ttf/.otf gives the letters only: its symbols are those of the font chosen
-        above ({FC[fc].native} while that is dji or uploaded).
+        (msp-osd / Walksnail PNG, msp-osd .bin, MAX7456 .mcm) brings its own symbols, in colour; a
+        .mcm keeps its black outline. An INAV .bin font is two files: pick both. A
+        .ttf/.otf gives the letters only: its symbols are those of the font chosen above ({FC[fc].native} while that is dji or uploaded).
       </span>
       {#if working === fc}<span class="small">Converting…</span>{/if}
       {#if note.part === fc}<span class="small muted">{note.text}</span>{/if}

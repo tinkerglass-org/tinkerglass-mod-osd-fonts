@@ -8,7 +8,7 @@ import { zlibSync } from "fflate";
 import { crc32, encodePng } from "../../../host/core/src/png.ts";
 import { inflate } from "../web/inflate.ts";
 import { decodePng } from "../web/png.ts";
-import { decodeGlyphFolder, decodeMcm, decodeSheetPng, sheetGeometry, type CellGrid } from "../web/fontsheet.ts";
+import { decodeGlyphFolder, decodeMcm, decodeSheetBin, decodeSheetPng, sheetGeometry, type CellGrid } from "../web/fontsheet.ts";
 
 // ---- fixture builders ----------------------------------------------------------------------------
 
@@ -213,6 +213,49 @@ test("sheet: sizes that are not a sheet, or are ambiguous, are refused", () => {
   // an explicit cell size settles it, and a wrong one is refused
   assert.deepEqual(sheetGeometry(36, 13824, [36, 54]), { cw: 36, ch: 54, cols: 1, rows: 256 });
   assert.throws(() => sheetGeometry(36, 13824, [24, 36]), /not a font sheet/);
+});
+
+// ---- msp-osd .bin --------------------------------------------------------------------------------
+
+/** One .bin page: the cells of codes first..first+255, one after the other. */
+function binPage(name: string, cw: number, ch: number, first = 0): { name: string; bytes: Uint8Array } {
+  const bytes = new Uint8Array(256 * cw * ch * 4);
+  for (let i = 0; i < 256; i++) bytes.set(cellArt(first + i, cw, ch), i * cw * ch * 4);
+  return { name, bytes };
+}
+
+test("bin: a page gives the same grid as the PNG sheet, colour and alpha kept", () => {
+  for (const [cw, ch] of [[36, 54], [24, 36]] as const) {
+    const img = sheetImage(cw, ch, 1, 256);
+    const png = decodeSheetPng(encodePng(img.w, img.h, img.rgba));
+    const bin = decodeSheetBin([binPage("font_bf.bin", cw, ch)]);
+    assert.deepEqual([bin.cw, bin.ch, bin.count], [cw, ch, 256]);
+    for (let code = 0; code < 256; code++) assert.deepEqual(bin.cell(code), png.cell(code), `code ${code}`);
+  }
+});
+
+test("bin: a pair is 512 glyphs, whichever file was picked first", () => {
+  const one = binPage("font_inav.bin", 24, 36), two = binPage("font_inav_2.bin", 24, 36, 256);
+  for (const files of [[one, two], [two, one]]) {
+    const grid = decodeSheetBin(files);
+    assert.equal(grid.count, 512);
+    for (const code of [1, 255, 256, 300, 511]) assert.deepEqual(grid.cell(code), cellArt(code, 24, 36), `code ${code}`);
+  }
+});
+
+test("bin: wrong sizes, a lone second page and files that are no pair are refused", () => {
+  const one = binPage("font_inav.bin", 24, 36), two = binPage("font_inav_2.bin", 24, 36, 256);
+  assert.throws(() => decodeSheetBin([{ name: "x.bin", bytes: one.bytes.subarray(4) }]), /x\.bin: 884732 bytes is not a page/);
+  assert.throws(() => decodeSheetBin([two]), /second page/);
+  assert.throws(() => decodeSheetBin([one, one]), /one file, or a pair/);
+  assert.throws(() => decodeSheetBin([two, two]), /one file, or a pair/);
+  assert.throws(() => decodeSheetBin([one, { ...two, name: "other_2.bin" }]), /one file, or a pair/, "pages of two fonts");
+  const deeper = { ...two, name: "font_inav_2_2.bin" };
+  for (const files of [[two, deeper], [deeper, two]]) assert.throws(() => decodeSheetBin(files), /one file, or a pair/, "two second pages");
+  assert.equal(decodeSheetBin([{ ...two, name: "FONT_INAV_2.BIN" }, one]).count, 512, "names differ only in case");
+  assert.throws(() => decodeSheetBin([one, two, two]), /one file, or a pair/);
+  assert.throws(() => decodeSheetBin([]), /one file, or a pair/);
+  assert.throws(() => decodeSheetBin([one, binPage("font_inav_2.bin", 36, 54)]), /different glyph sizes/);
 });
 
 // ---- .mcm ----------------------------------------------------------------------------------------
