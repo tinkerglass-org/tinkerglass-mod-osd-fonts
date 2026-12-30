@@ -18,8 +18,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../dpf.h"
-#include "../ofa.h"
+#include "../src/dpf.h"
+#include "../src/ofa.h"
 
 static unsigned char *slurp(const char *path, size_t *len) {
     FILE *f = fopen(path, "rb");

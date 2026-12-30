@@ -49,7 +49,7 @@ test("every bundled goggles_font choice has its atlas, and the manifest is valid
   const choices = m.config?.goggles_font?.options ?? [];
   assert.deepEqual(choices, ["dji", "inav", "atkinson", "uploaded"]);
   for (const c of choices.filter((c) => c !== "dji" && c !== "uploaded")) assert.ok(existsSync(join(ASSETS, `goggles-${c}.ofa`)), c);
-  const src = readFileSync(resolve(HERE, "../goggles_font.c"), "utf8");
+  const src = readFileSync(resolve(HERE, "../src/goggles_font.c"), "utf8");
   for (const f of ['"%s/assets/goggles-%s.ofa"', '"%s/osd_fonts.ofa"']) assert.ok(src.includes(f), f);
   assert.equal(m.data?.goggles_pack?.file, "osd_fonts.ofa");
 });
