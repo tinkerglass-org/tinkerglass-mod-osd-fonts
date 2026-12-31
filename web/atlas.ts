@@ -67,6 +67,19 @@ export function gridGlyphs(grid: CellGrid, inav: boolean): Glyphs {
   };
 }
 
+/** Select a single 256-code bank before fitting the stock BF layouts. Code 0 stays blank
+ *  even when the source has artwork at the start of a later page. */
+export function bfPage(grid: CellGrid, page: number): Glyphs {
+  if (!Number.isInteger(page) || page < 0 || page >= grid.count / 256) throw new RangeError("invalid font page");
+  const source = gridGlyphs(grid, false);
+  return {
+    inav: false,
+    cell(code, cw, ch) {
+      return code > 0 && code < 256 ? source.cell(page * 256 + code, cw, ch) : null;
+    },
+  };
+}
+
 /** Cells that already have the goggles' sizes: sheets of 16 columns whose first cell is code
  *  `first` (the ASCII cells of a rasterised font: first = 0x20, four rows), or whole atlases read
  *  back from a .dpf (first = 0). A size the sheets lack has no art. */

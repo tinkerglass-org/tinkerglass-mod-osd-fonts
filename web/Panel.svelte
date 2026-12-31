@@ -4,7 +4,7 @@
   // (.dpf). The goggles' own readouts: one typeface, and any font file turned into an atlas (.ofa).
   // The goggles convert nothing: both files hold the finished pixels.
   import type { PanelClient } from "#tg/panel";
-  import { ATLASES, buildFcFile, gridGlyphs, rebuildFcFile, sheetGlyphs, type Fc } from "./atlas.ts";
+  import { ATLASES, bfPage, buildAtlas, buildFcFile, gridGlyphs, rebuildFcFile, sheetGlyphs, type Fc } from "./atlas.ts";
   import { drawRow, loadFontFace, ttfGlyphs } from "./canvas.ts";
   import { readSheets } from "./dpf.ts";
   import { decodeMcm, decodeSheetPng, type CellGrid } from "./fontsheet.ts";
@@ -32,6 +32,20 @@
   let gpreviewNote = $state("");
   let error = $state("");
   const busy = $derived(!!working);
+  let pending = $state.raw<{ name: string; grid: CellGrid }>();
+  let page = $state(0);
+  let pageCanvas: HTMLCanvasElement | undefined = $state();
+  const sourcePage = $derived(pending && bfPage(pending.grid, page));
+  const preview = $derived(sourcePage && buildAtlas("bf", { ...ATLASES.bf[0], rows: 16 }, sourcePage));
+  const usable = $derived(preview?.rgba.subarray(0, preview.w * preview.ch * ATLASES.bf[0].rows * 4).some(Boolean));
+
+  $effect(() => {
+    if (!pageCanvas || !preview) return;
+    const ctx = pageCanvas.getContext("2d")!;
+    const img = ctx.createImageData(preview.w, preview.h);
+    img.data.set(preview.rgba);
+    ctx.putImageData(img, 0, 0);
+  });
 
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
   const atlasBytes = (fc: Fc, name: string) => (name === "uploaded" ? client.readData(FC[fc].slot) : client.asset(`assets/${fc}-${name}.dpf`));
@@ -110,12 +124,20 @@
   /** A file for `fc`'s two atlases from what was picked: a font sheet becomes all of it; a font
    *  file's ASCII cells go over the symbols of the preset chosen now (the canvas's own set when
    *  that is dji or uploaded); a .dpf is checked and written again. */
-  async function atlasFile(fc: Fc, file: File): Promise<Uint8Array> {
+  async function atlasFile(fc: Fc, file: File): Promise<Uint8Array | undefined> {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const inav = fc === "inav";
     if (/\.dpf$/i.test(file.name)) return rebuildFcFile(fc, bytes);
     if (/\.mcm$/i.test(file.name)) return buildFcFile(fc, gridGlyphs(sheetFor(fc, decodeMcm(bytes), file.name), inav));
-    if (/\.png$/i.test(file.name)) return buildFcFile(fc, gridGlyphs(sheetFor(fc, decodeSheetPng(bytes), file.name), inav));
+    if (/\.png$/i.test(file.name)) {
+      const grid = sheetFor(fc, decodeSheetPng(bytes), file.name);
+      if (fc === "bf" && grid.count > 256) {
+        page = 0;
+        pending = { name: file.name, grid };
+        return;
+      }
+      return buildFcFile(fc, gridGlyphs(grid, inav));
+    }
     const from = isPreset(pick[fc]) ? pick[fc] : FC[fc].native;
     const preset = await atlasBytes(fc, from);
     if (!preset?.length) throw new Error(`the ${from} preset is not on the goggles`);
@@ -123,15 +145,34 @@
   }
 
   /** The overlay of one flight controller: the file is converted, uploaded and chosen; live. */
-  async function convertOverlay(fc: Fc, file: File) {
-    const out = await atlasFile(fc, file);
+  async function uploadOverlay(fc: Fc, name: string, out: Uint8Array) {
     const slot = manifest.data?.[FC[fc].slot];
     const limit = slot?.max_kb ?? 512;
     if (out.length > limit * 1024) throw new Error(`the converted font is ${(out.length / 1024).toFixed(0)} KB, more than the ${limit} KB this slot takes`);
     await client.writeData(FC[fc].slot, out);
     uploads[fc]++;
     await set(FC[fc].key, "uploaded");      // also when chosen already, as the re-upload fix (#60) was validated
-    note = { part: fc, text: `${file.name}: ${(out.length / 1024).toFixed(0)} KB written to the goggles.` };
+    note = { part: fc, text: `${name}: ${(out.length / 1024).toFixed(0)} KB written to the goggles.` };
+  }
+
+  async function convertOverlay(fc: Fc, file: File) {
+    if (fc === "bf") pending = undefined;
+    const out = await atlasFile(fc, file);
+    if (out) await uploadOverlay(fc, file.name, out);
+  }
+
+  async function uploadPage() {
+    if (busy || !pending || !sourcePage || !usable) return;
+    working = "bf";
+    error = "";
+    try {
+      await uploadOverlay("bf", `${pending.name} (page ${page})`, buildFcFile("bf", sourcePage));
+      pending = undefined;
+    } catch (e) {
+      error = errText(e);
+    } finally {
+      working = "";
+    }
   }
 
   /** The readouts' typeface: a font file is converted, an .ofa is sent as it is. The mod reads the
@@ -199,6 +240,22 @@
         black outline. A .ttf/.otf gives the letters only: its symbols are those of the font chosen
         above ({FC[fc].native} while that is dji or uploaded).
       </span>
+      {#if fc === "bf" && pending && preview}
+        <label class="small">Source page of {pending.name}
+          <select bind:value={page} disabled={busy}>
+            {#each Array.from({ length: pending.grid.count / 256 }, (_, i) => i) as i (i)}
+              <option value={i}>Page {i}</option>
+            {/each}
+          </select>
+        </label>
+        <span class="small">The goggles use one fixed page for Betaflight. Only the top ten rows
+          (0x00–0x9F) are used. The lower six rows and automatic page changes are unavailable.</span>
+        <canvas bind:this={pageCanvas} class="bank" width={preview.w} height={preview.h}
+          aria-label="Page {page}, with unused rows shaded below the line"></canvas>
+        {#if !usable}<span class="small" role="alert">This page has no visible glyphs in the first ten rows.</span>{/if}
+        <button disabled={busy || !usable} onclick={uploadPage}>Upload page {page}</button>
+        <button disabled={busy} onclick={() => { pending = undefined; }}>Cancel</button>
+      {/if}
       {#if working === fc}<span class="small">Converting…</span>{/if}
       {#if note.part === fc}<span class="small muted">{note.text}</span>{/if}
     </div>
@@ -232,6 +289,7 @@
 </div>
 
 <style>
+  .bank { width: 100%; max-width: 320px; background: linear-gradient(#101216 62.5%, #aaa 62.5% 62.8%, #45474a 62.8%); }
   .preview { max-width: 100%; border-radius: var(--r-sm); border: 1px solid var(--line); }
   .fields { gap: 14px; }
   .field { display: grid; gap: 4px; max-width: 460px; }

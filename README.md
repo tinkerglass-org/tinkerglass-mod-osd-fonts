@@ -61,6 +61,11 @@ flight controller has sent an OSD since the UI started, or its OSD session has e
 change land with the next OSD session instead. A new upload is picked up the same way; a removed
 one is not served.
 
+For a Betaflight PNG with multiple pages, preview and choose a single page before uploading.
+Page 0 is the first column. The goggles use the same page for all warnings. Only codes
+0x00–0x9F fit the Betaflight atlas, with 0x00 reserved for blanks. The preview marks the unused
+rows below the line. Cancelling leaves the current font in place. INAV keeps its 512-code layout.
+
 In the app, each flight controller has a font list and an upload: a font sheet (msp-osd /
 Walksnail `.png`, MAX7456 `.mcm`; 256 glyphs for Betaflight, 512 for INAV) becomes the whole file,
 symbols and colour included; a `.ttf`/`.otf` gives only the text, over the symbols of the preset

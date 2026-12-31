@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ATLASES, buildAtlas, gridGlyphs, INAV_SYMBOL_SLOTS, rebuildFcFile, resample, sheetGlyphs, type Fc, type Glyphs } from "../web/atlas.ts";
+import { ATLASES, bfPage, buildAtlas, gridGlyphs, INAV_SYMBOL_SLOTS, rebuildFcFile, resample, sheetGlyphs, type Fc, type Glyphs } from "../web/atlas.ts";
 import { buildDpf, readSheets, type Sheet } from "../web/dpf.ts";
 import { decodeGlyphFolder, type CellGrid } from "../web/fontsheet.ts";
 import generate, { PRESETS } from "../presets.ts";
@@ -28,6 +28,25 @@ function grid(cw: number, ch: number, count = 256, has = (_: number) => true): C
 
 const cellOf = (s: Sheet, code: number) => sheetGlyphs([s], false).cell(code, s.cw, s.ch)!;
 const px = (cell: Uint8Array, cw: number, x: number, y: number) => [...cell.subarray((y * cw + x) * 4, (y * cw + x) * 4 + 4)];
+
+test("each Betaflight page keeps its own colour and the two stock atlases keep their bounds", () => {
+  const src = grid(36, 54, 1024);
+  const original = gridGlyphs(src, false);
+  for (let page = 0; page < 4; page++) {
+    const bank = bfPage(src, page);
+    assert.equal(bank.cell(0, 36, 54), null);
+    assert.equal(bank.cell(256, 36, 54), null);
+    assert.deepEqual(bank.cell(255, 36, 54), src.cell(256 * page + 255));
+    for (const shape of ATLASES.bf) {
+      const sheet = buildAtlas("bf", shape, bank);
+      assert.equal(sheet.rows * sheet.cols, 160);
+      assert(!cellOf(sheet, 0).some(Boolean));
+      for (const code of [1, 0x35, 0x9f])
+        assert.deepEqual(cellOf(sheet, code), original.cell(256 * page + code, shape.cw, shape.ch));
+    }
+  }
+  for (const bad of [NaN, -1, 0.5, 4]) assert.throws(() => bfPage(src, bad), RangeError);
+});
 
 test("MAX7456 art is scaled 3x, at the top of an HD cell and on the Auto cell's baseline", () => {
   const g = gridGlyphs(grid(12, 18), false);
