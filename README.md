@@ -90,7 +90,7 @@ pixels straight-alpha RGBA
 
 The engine gets no stream length and decodes until it has the frame, so the mod serves a file only
 when it holds exactly the two sheets of its flight controller at the sizes above, each stream on a
-word boundary, and each stream walks (lengths only, [dpf.h](dpf.h) `ew_check`) to exactly the
+word boundary, and each stream walks (lengths only, [dpf.h](src/dpf.h) `ew_check`) to exactly the
 frame and then END. Anything else leaves DJI's atlases. Host-tested in `test/pack.test.ts`
 (every preset, damaged files and fuzzed streams, under ASan with `TG_ASAN=1`).
 
@@ -156,7 +156,7 @@ per face: glyphs × 16 B, sorted by code { u16 code, i16 ox, i16 oy, u8 w, u8 h,
 ```
 
 The mod uses a file only if every record and every glyph lies inside it and the codes are sorted
-([ofa.h](ofa.h), host-tested in `test/ofa.test.ts` with the bundled atlases, the app's converter
+([ofa.h](src/ofa.h), host-tested in `test/ofa.test.ts` with the bundled atlases, the app's converter
 output and damaged files); anything else leaves DJI's faces in place.
 
 The bundled atlases are built offline (needs Pillow) from a TrueType file or INAV's PNG set, with
@@ -198,4 +198,4 @@ OSD_ARM_SYSROOT=/ pnpm exec node --import tsx --import ./host/leftovers.ts --tes
 ```
 
 Actual N3 glyph rendering, live reload and restoration of stock icons still
-need verification on firmware 01.00.0900.
+need verification on firmware 01.00.1500.

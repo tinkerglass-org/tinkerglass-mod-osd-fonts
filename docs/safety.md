@@ -1,6 +1,6 @@
 # Goggles N3 bench build
 
-The local alpha targets zv300 firmware 01.00.0900 only. The public release
+The local alpha targets zv300 firmware 01.00.1500 only. The public release
 manifest still targets Goggles 3. Run this from the SDK checkout with
 OSD Fonts in mods-external/osd-fonts.
 
@@ -25,6 +25,6 @@ a single changed setting. Stop testing if a value changes, disappears or
 becomes hard to read. Verify stock appearance after restoring DJI and
 after a power cycle. Flight use is unverified.
 
-On SDK dd24012, 46 host tests passed, including the lookup fixture, which
-also passed under AArch64 QEMU. Both Android packages compiled. The N3
+On SDK 225afd69, 46 host tests passed, including the lookup fixture, which
+also passed under AArch64 QEMU. The N3 package compiled. The N3
 source and archive passed strict checks.

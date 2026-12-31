@@ -170,7 +170,7 @@ test("a file replaced at the same path is loaded again, a removed one is not ser
 
 test("the check knows the four stock atlases the host builds", () => {
   // dpf.h's table and web/atlas.ts' must agree; the driver prints nothing of it, so read the source
-  const src = readFileSync(resolve(HERE, "../dpf.h"), "utf8");
+  const src = readFileSync(resolve(HERE, "../src/dpf.h"), "utf8");
   for (const fc of ["bf", "inav"] as const) {
     for (const a of ATLASES[fc]) {
       assert.match(src, new RegExp(`\\{ "${a.name}", FC_${fc.toUpperCase()}, ${a.cw}, ${a.ch}, ${a.rows} \\}`), a.name);

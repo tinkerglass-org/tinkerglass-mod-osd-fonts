@@ -5,7 +5,7 @@
 #include "tg.h"
 
 /* N3 loads UI libraries with RTLD_LOCAL. Keep the smaller native lookup on G3. */
-#ifdef TG_FLAT
+#ifdef OSD_N3
 #include "tg_sym.h"
 #define UI_NEXT(fn) tg_sym_next(#fn, NULL)
 #define UI_RESOURCE(name) tg_sym(name)

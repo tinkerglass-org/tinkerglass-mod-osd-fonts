@@ -161,7 +161,7 @@ __attribute__((visibility("default"))) void *EwLoadResource(const void *res, con
 __attribute__((visibility("default"))) void DuDisplayPortView_onConfigChanged(void *view) {
     static void (*real)(void *);
     if (!real) real = (void (*)(void *))UI_NEXT(DuDisplayPortView_onConfigChanged);
-#ifdef TG_FLAT
+#ifdef OSD_N3
     /* The N3 may load atlas descriptors after the first unrelated resource request.
      * Retry missing descriptors once per new view, outside the per-resource path. */
     if (view && view != __atomic_load_n(&g_view, __ATOMIC_ACQUIRE)) g_stock_ready = 0;
@@ -187,7 +187,7 @@ static void reload_on_ui(void *arg) {
     (void)arg;
     void *view = __atomic_load_n(&g_view, __ATOMIC_ACQUIRE);
     void (*real)(void *) = (void (*)(void *))UI_NEXT(DuDisplayPortView_onConfigChanged);
-#ifdef TG_FLAT
+#ifdef OSD_N3
     /* This calls DJI's handler, not our hook: give missing descriptors their retry here too. */
     g_stock_ready = 0;
 #endif

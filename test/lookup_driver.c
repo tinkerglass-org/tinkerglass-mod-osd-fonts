@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <assert.h>
-#include "../osd_fonts.c"
-#include "../ofa.h"
+#include "../src/mod.c"
+#include "../src/ofa.h"
 
 unsigned long EwFntOpen(const void *);
 int EwFntIsGlyphAvailable(void *, unsigned short);
@@ -103,7 +103,7 @@ int main(int argc, char **argv) {
         assert(apply_config() && g_at);
         for (int i = 0; i < ATLASES; i++) assert(!!g_at[i].served == (ATLAS[i].fc == fc));
     }
-#ifdef TG_FLAT
+#ifdef OSD_N3
     stock_resolve();
     assert(!g_stock[0]);
     void *ui = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
@@ -131,7 +131,7 @@ int main(int argc, char **argv) {
     int view = 0, old = 0;
     DuDisplayPortView_onConfigChanged(&view);
     DuDisplayPortView__Done(&old);
-#ifdef TG_FLAT
+#ifdef OSD_N3
     /* a descriptor missed while this view was opening is found on the next settings change */
     const void *found = g_stock[0];
     g_stock[0] = NULL;

@@ -27,7 +27,7 @@ jobs:
   build:
     needs: presets
     if: github.ref_type != 'tag'
-    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-build.yaml@f42ea8670afaf4c8f49b584ff5406ca27c89890d
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-build.yaml@225afd69600212cc01c75268bb93a778d896824b
     with:
       assets-artifact: presets
   release:
@@ -37,6 +37,6 @@ jobs:
       contents: write
       id-token: write
       attestations: write
-    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@f42ea8670afaf4c8f49b584ff5406ca27c89890d
+    uses: tinkerglass-org/tinkerglass/.github/workflows/mod-release.yml@225afd69600212cc01c75268bb93a778d896824b
     with:
       assets-artifact: presets
