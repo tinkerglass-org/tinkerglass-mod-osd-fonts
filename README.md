@@ -183,9 +183,14 @@ host-tested; it and both parts active in one UI are not yet validated on the gog
 Sources, commits and licences of the bundled art: [FONTS.md](FONTS.md). The bundle installs
 that file and the licence texts next to the assets.
 
-SPDX-License-Identifier: AGPL-3.0-or-later
+## Goggles N3
 
-## N3 development checks
+Supported on firmware 01.00.1500. The N3 loads its UI libraries privately, so the mod finds DJI's
+functions and atlases through the SDK's `tg_sym.h` ([ui_symbols.h](src/ui_symbols.h)). The goggles'
+readouts and the Betaflight overlay were seen working on an N3 with 01.00.0900 (an earlier port,
+#12). **Not yet validated** on 01.00.1500, nor the INAV canvas and uploads on any N3.
+
+### Checking the lookup on a PC
 
 The lookup fixture loads a private UI library after an initial resource miss.
 It checks descriptor identity, glyph metrics and view lifetime. To run it under
@@ -197,5 +202,4 @@ For a Debian system installation use the following command.
 OSD_ARM_SYSROOT=/ pnpm exec node --import tsx --import ./host/leftovers.ts --test mods-external/osd-fonts/test/lookup.test.ts
 ```
 
-Actual N3 glyph rendering, live reload and restoration of stock icons still
-need verification on firmware 01.00.1500.
+SPDX-License-Identifier: AGPL-3.0-or-later

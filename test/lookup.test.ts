@@ -13,19 +13,18 @@ linuxC.test("local and global UI libraries preserve stock resources, glyphs and 
     { cwd: import.meta.dirname });
   try {
     cc("-shared", "-fPIC", "ui_fixture.c", "-o", dir + "/fixture.so");
-    cc("-D_GNU_SOURCE", "-DTG_HOST", "-DOSD_N3=1", "-I", sdk, "-shared", "-fPIC", "../src/mod.c",
+    cc("-D_GNU_SOURCE", "-DTG_HOST", "-I", sdk, "-shared", "-fPIC", "../src/mod.c",
       "../src/goggles_font.c", "-o", dir + "/mod.so", "-ldl", "-pthread", "-lm");
     cc("-rdynamic", "chain_driver.c", "-o", dir + "/chain", "-ldl");
     const chain = dir + "/chain";
     const args = root ? ["-L", resolve(root, "usr/aarch64-linux-gnu"), chain] : [];
     execFileSync(root ? "qemu-aarch64" : chain, [...args, dir + "/mod.so", dir + "/fixture.so"], { timeout: 5000 });
-    for (const flags of [[], ["-DOSD_N3=1"]]) {
-      cc("-D_GNU_SOURCE", "-DTG_HOST", ...flags, "-I", sdk, "lookup_driver.c", "../src/goggles_font.c",
-        "-o", dir + "/lookup", "-ldl", "-pthread", "-lm");
-      const driver = dir + "/lookup";
-      const prefix = root ? ["-L", resolve(root, "usr/aarch64-linux-gnu"), driver] : [];
-      execFileSync(root ? "qemu-aarch64" : driver, [...prefix, dir + "/fixture.so"], { timeout: 5000, cwd: import.meta.dirname });
-    }
+    cc("-D_GNU_SOURCE", "-DTG_HOST", "-I", sdk, "lookup_driver.c", "../src/goggles_font.c",
+      "-o", dir + "/lookup", "-ldl", "-pthread", "-lm");
+    const driver = dir + "/lookup";
+    const prefix = root ? ["-L", resolve(root, "usr/aarch64-linux-gnu"), driver] : [];
+    for (const mode of ["global", "local"])
+      execFileSync(root ? "qemu-aarch64" : driver, [...prefix, dir + "/fixture.so", mode], { timeout: 5000, cwd: import.meta.dirname });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

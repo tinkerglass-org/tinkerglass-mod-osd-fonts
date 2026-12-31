@@ -93,7 +93,8 @@ static void check_glyphs(void) {
 }
 
 int main(int argc, char **argv) {
-    assert(argc == 2);
+    assert(argc == 3);
+    int local = !strcmp(argv[2], "local");       /* local: as the N3 loads its UI, global: the Goggles 3 */
     static const tg_host host = { .log = logger, .cfg_get = setting, .path = folder };
     H = &host;
     assert(!EwLoadResource(NULL, NULL));
@@ -103,18 +104,13 @@ int main(int argc, char **argv) {
         assert(apply_config() && g_at);
         for (int i = 0; i < ATLASES; i++) assert(!!g_at[i].served == (ATLAS[i].fc == fc));
     }
-#ifdef OSD_N3
     stock_resolve();
     assert(!g_stock[0]);
-    void *ui = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
-    assert(ui && !dlsym(RTLD_DEFAULT, ATLAS[0].name));
+    void *ui = dlopen(argv[1], RTLD_NOW | (local ? RTLD_LOCAL : RTLD_GLOBAL));
+    assert(ui && (dlsym(RTLD_DEFAULT, ATLAS[0].name) == NULL) == local);
     int initial = 0;
     DuDisplayPortView_onConfigChanged(&initial);
     assert(initial == 1);
-#else
-    void *ui = dlopen(argv[1], RTLD_NOW | RTLD_GLOBAL);
-    assert(ui);
-#endif
     int vmt = 0, unrelated = 0;
     for (int fc = 0; fc < FCS; fc++) {
         selected = FC_KEY[fc];
@@ -131,7 +127,6 @@ int main(int argc, char **argv) {
     int view = 0, old = 0;
     DuDisplayPortView_onConfigChanged(&view);
     DuDisplayPortView__Done(&old);
-#ifdef OSD_N3
     /* a descriptor missed while this view was opening is found on the next settings change */
     const void *found = g_stock[0];
     g_stock[0] = NULL;
@@ -139,9 +134,6 @@ int main(int argc, char **argv) {
     reload_on_ui(NULL);
     stock_resolve();
     assert(g_stock[0] == found);
-#else
-    reload_on_ui(NULL);
-#endif
     assert(view == 2 && old == -1);
     DuDisplayPortView__Done(&view);
     reload_on_ui(NULL);

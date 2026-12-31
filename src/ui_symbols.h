@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include <dlfcn.h>
 #include "tg.h"
-
-/* N3 loads UI libraries with RTLD_LOCAL. Keep the smaller native lookup on G3. */
-#ifdef OSD_N3
 #include "tg_sym.h"
+
+/* The N3 loads the UI libraries with RTLD_LOCAL, where a plain dlsym finds nothing. tg_sym tries
+ * dlsym first, which is all the Goggles 3 needs. NULL = search after this library: a hook's own
+ * address may belong to another mod that exports the same function. */
 #define UI_NEXT(fn) tg_sym_next(#fn, NULL)
 #define UI_RESOURCE(name) tg_sym(name)
-#else
-#define UI_NEXT(fn) dlsym(RTLD_NEXT, #fn)
-#define UI_RESOURCE(name) dlsym(RTLD_NEXT, name)
-#endif
