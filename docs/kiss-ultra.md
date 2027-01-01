@@ -92,8 +92,27 @@ The Android arm64 library and Svelte panel have been built locally.
 
 On Goggles 3 / firmware 01.00.1600, selecting INAV made the second page visible
 in FONT TEST alongside normal header/row labels. The revised build was installed
-and passed the platform health check. The native selector's full on-device
-selection/restart cycle remains a review check; automated coverage is on the host.
+and passed the platform health check. On-device selection of KISS Ultra was
+checked to retain native INAV value 2; persistence across a restart remains a
+review check.
+
+### Open hardware issue: FONT TEST page changes
+
+With Ultra B69 in DJI WTF O3 mode, a subsequent hardware session reproduced
+FONT TEST remaining on its first
+page when the FC's second page was selected. In that state, a read-only capture
+of DJI's received row buffer contained only codes below 0x100 and retained the
+first-page contents. The UI remained responsive, and leaving FONT TEST updated
+the OSD normally. An ordinary Ultra menu delivered 154 second-page codes in
+one frame, including 0x146, 0x153 and 0x1B1, and displayed them correctly.
+The issue therefore does not establish a general limit on second-page glyphs.
+
+Reselecting the profile and switching Canvas Mode Normal/HD did not restore
+the second FONT TEST page. The font setting was restored to KISS Ultra and the
+canvas to HD after the checks. The origin of the missing page update has not
+been identified; a page-bit-only change being skipped upstream is a hypothesis,
+not a confirmed cause. This issue remains unresolved and the PR stays a draft.
+Host glyph/atlas tests do not validate the complete FC-to-goggles transport.
 
 Protocol references:
 
