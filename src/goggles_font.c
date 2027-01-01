@@ -19,7 +19,6 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-#include <dlfcn.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +27,7 @@
 #include <unistd.h>
 
 #include "tg.h"
+#include "ui_symbols.h"
 #include "ofa.h"
 
 static const char *const FACE_NAMES[OFA_FACES] = {
@@ -110,7 +110,7 @@ static void remember(void *handle, const char *name) {
 
 __attribute__((visibility("default"))) unsigned long EwFntOpen(const void *res) {
     static unsigned long (*real)(const void *);
-    if (!real) real = (unsigned long (*)(const void *))dlsym(RTLD_NEXT, "EwFntOpen");
+    if (!real) real = (unsigned long (*)(const void *))UI_NEXT(EwFntOpen);
     if (!real) return 0;
     unsigned long h = real(res);
     if (g_faces && h) {
@@ -124,7 +124,7 @@ __attribute__((visibility("default"))) int EwFntGetGlyphMetrics(void *handle, un
                                                                 int *ox, int *oy, int *w, int *h,
                                                                 int *advance) {
     static int (*real)(void *, unsigned short, int *, int *, int *, int *, int *);
-    if (!real) real = (int (*)(void *, unsigned short, int *, int *, int *, int *, int *))dlsym(RTLD_NEXT, "EwFntGetGlyphMetrics");
+    if (!real) real = (int (*)(void *, unsigned short, int *, int *, int *, int *, int *))UI_NEXT(EwFntGetGlyphMetrics);
 
     /* Layout stays exactly DJI's: our advance is the stock advance, and our ink is centred in the
      * stock ink box horizontally. Only the shapes change. Without this the text gets wider than
@@ -160,7 +160,7 @@ __attribute__((visibility("default"))) int EwFntGetGlyphMetrics(void *handle, un
 
 __attribute__((visibility("default"))) int EwFntIsGlyphAvailable(void *handle, unsigned short code) {
     static int (*real)(void *, unsigned short);
-    if (!real) real = (int (*)(void *, unsigned short))dlsym(RTLD_NEXT, "EwFntIsGlyphAvailable");
+    if (!real) real = (int (*)(void *, unsigned short))UI_NEXT(EwFntIsGlyphAvailable);
     int face = face_of_handle(handle);
     ofa_glyph g;
     if (face >= 0 && glyph_of(face, code, &g)) return 1;
@@ -170,7 +170,7 @@ __attribute__((visibility("default"))) int EwFntIsGlyphAvailable(void *handle, u
 __attribute__((visibility("default"))) int EwFntLoadGlyph(void *handle, unsigned short code,
                                                           void *memory) {
     static int (*real)(void *, unsigned short, void *);
-    if (!real) real = (int (*)(void *, unsigned short, void *))dlsym(RTLD_NEXT, "EwFntLoadGlyph");
+    if (!real) real = (int (*)(void *, unsigned short, void *))UI_NEXT(EwFntLoadGlyph);
     int face = face_of_handle(handle);
     if (face >= 0 && memory) {
         ofa_glyph g;
@@ -202,7 +202,8 @@ __attribute__((visibility("default"))) int EwFntLoadGlyph(void *handle, unsigned
  * `goggles_font` is not live and reloads the UI. */
 int goggles_font_init(const tg_host *host) {
     H = host;
-    char v[64] = "dji", dir[256], path[320];
+    char v[64] = "dji", dir[256];
+    char path[sizeof dir + sizeof v + sizeof "/assets/goggles-.ofa"];
 
     H->cfg_get(NULL, "goggles_font", v, sizeof v);
     if (!strcmp(v, "dji")) {
