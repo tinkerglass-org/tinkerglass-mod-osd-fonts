@@ -7,9 +7,9 @@
   "sdk": "^1.0.0",
   "id": "osd_fonts",
   "name": "OSD Fonts",
-  "version": "0.5.0",
-  "summary": "Choose the typefaces of the OSD: the flight controller's overlay (Betaflight / INAV) and the goggles' own readouts.",
-  "description": "Two independent parts. The overlay a Betaflight or INAV flight shows is drawn by the goggles from four bitmap font atlases (MxDisplayPortBF/INAV HD/Auto): the mod serves finished atlases in their place, one choice per flight controller: Betaflight's MAX7456 fonts (betaflight, clarity, default, bold, digital, large, vision), INAV's HD character set or a hyperlegible typeface, each with that flight controller's own symbols, or your own font sheet (.png, .mcm) or TTF, converted in the app. Colour is kept. dji serves nothing and leaves DJI's own atlases. The goggles' own OSD text (the voltage, battery, timer and bitrate readouts) is drawn from four font faces: the mod serves their glyphs from an atlas - INAV's 24x36 set, Atkinson Hyperlegible or your own font - with DJI's spacing, and DJI's icons stay. The rest of the UI is not touched, and nothing is written to disk, so switching back to DJI's is exact.",
+  "version": "0.5.1",
+  "summary": "OSD fonts for Betaflight, INAV and KISS Ultra, plus the goggles readouts.",
+  "description": "Adds KISS Ultra beside Betaflight and INAV in the goggles Flight Controller list; KISS uses INAV transport internally for both font pages. KISS Ultra DJI WTF profile preserves all 512 glyph codes, including the authored transparent second page and blank cells. Two independent parts. The overlay a Betaflight or INAV flight shows is drawn by the goggles from four bitmap font atlases (MxDisplayPortBF/INAV HD/Auto): the mod serves finished atlases in their place, one choice per flight controller: Betaflight's MAX7456 fonts (betaflight, clarity, default, bold, digital, large, vision), INAV's HD character set or a hyperlegible typeface, each with that flight controller's own symbols, or your own font sheet (.png, .mcm) or TTF, converted in the app. Colour is kept. dji serves nothing and leaves DJI's own atlases. The goggles' own OSD text (the voltage, battery, timer and bitrate readouts) is drawn from four font faces: the mod serves their glyphs from an atlas - INAV's 24x36 set, Atkinson Hyperlegible or your own font - with DJI's spacing, and DJI's icons stay. The rest of the UI is not touched, and font resources are never written to system files, so switching back to DJI's is exact.",
   "images": [
     "docs/screenshots/example1.png",
     "docs/screenshots/example2.png",
@@ -17,13 +17,14 @@
     "docs/screenshots/goggles-dji-atkinson-inav.png"
   ],
   "license": "AGPL-3.0-or-later",
-  "maturity": "stable",
+  "maturity": "alpha",
   "default": false,
   "build": {
     "preload": {
       "src": [
         "src/mod.c",
-        "src/goggles_font.c"
+        "src/goggles_font.c",
+        "src/kiss_menu.c"
       ],
       "cflags": [
         "-U_FORTIFY_SOURCE"
@@ -38,7 +39,10 @@
     "assets/*.ofa",
     "FONTS.md",
     "LICENSE-GPL3.txt",
-    "OFL.txt"
+    "OFL.txt",
+    "docs/kiss-ultra.md",
+    "LICENSE-KISS-ULTRA.txt",
+    "fonts/kiss-ultra/NOTICE-KISS-ULTRA.txt"
   ],
   "data": {
     "bf_pack": {
@@ -108,11 +112,23 @@
         "uploaded"
       ],
       "help": "The goggles' own readouts (voltage, battery, timer, bitrate). dji = DJI's own typeface, nothing served. A change reloads the goggles' UI (about a second)."
+    },
+    "kiss_ultra": {
+      "type": "enum",
+      "label": "KISS Ultra DJI WTF font",
+      "default": "off",
+      "live": true,
+      "options": [
+        "off",
+        "on"
+      ],
+      "help": "Choose Settings → Display → Flight Controller → KISS Ultra in the goggles to enable the KISS BIN fonts and INAV transport together. Alternatively select INAV there and enable this setting. Betaflight transport cannot carry the second font page."
     }
   },
   "capabilities": [
     "changes the font of the flight controller's OSD overlay",
-    "changes the typeface of the goggles' own OSD text"
+    "changes the typeface of the goggles' own OSD text",
+    "adds a KISS Ultra choice to the goggles Flight Controller menu and saves its font profile setting"
   ],
   "links": {
     "source": "https://github.com/tinkerglass-org/tinkerglass-mod-osd-fonts",

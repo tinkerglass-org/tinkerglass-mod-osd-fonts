@@ -44,6 +44,8 @@ TG_MOD("osd_fonts");
 
 #include "dpf.h"
 
+int kiss_menu_init(const tg_host *host);
+void kiss_menu_sync(int on);
 int goggles_font_init(const tg_host *host);    /* goggles_font.c */
 
 /* ---- what we hand the engine -------------------------------------------------- */
@@ -85,6 +87,7 @@ typedef struct {
     ew_frame frame;
     unsigned short mapping[2];
     unsigned int clut[1];
+    int kiss;                           /* the extended KISS character map */
     int served;                         /* 0: DJI's stays */
 } atlas;
 
@@ -97,6 +100,7 @@ static int g_stock_ready;
 
 static const tg_host *H;
 static const tg_display_api *g_display;   /* core.display, for ui_post */
+static void *g_redraw_view;               /* a live atlas reload awaiting its queued clear */
 static void *g_view;                      /* the live DisplayPort view, NULL once it is destroyed */
 static unsigned g_served;
 
@@ -132,6 +136,32 @@ static void atlas_fill(atlas *a, int i, dpack *p, const dsheet *s) {
     a->served = 1;
 }
 
+/* The BF bitmap and its buffered group are normally clipped to ten rows.
+ * Widen only the stock font bounds, inside setConfig after it loaded KISS.
+ * No character history: blank cells remain blank on the very next frame. */
+typedef struct { int x1, y1, x2, y2; } kiss_rect;
+static _Thread_local int configuring_font, kiss_cell_height;
+
+__attribute__((visibility("default"))) void DuDisplayPortView_setConfig(void *view) {
+    static void (*real)(void *);
+    if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_setConfig");
+    if (!real) return;
+    int previous = configuring_font, previous_height = kiss_cell_height;
+    configuring_font = 1;
+    kiss_cell_height = 0;
+    real(view);
+    kiss_cell_height = previous_height;
+    configuring_font = previous;
+}
+
+__attribute__((visibility("default"))) kiss_rect EwSetRectH(kiss_rect rect, int height) {
+    static kiss_rect (*real)(kiss_rect, int);
+    if (!real) real = (kiss_rect (*)(kiss_rect, int))dlsym(RTLD_NEXT, "EwSetRectH");
+    if (configuring_font && kiss_cell_height && height == 10 * kiss_cell_height)
+        height = 32 * kiss_cell_height;
+    return real ? real(rect, height) : rect;
+}
+
 /* ---- the hooks ---------------------------------------------------------------- */
 
 __attribute__((visibility("default"))) void *EwLoadResource(const void *res, const void *vmt) {
@@ -146,7 +176,9 @@ __attribute__((visibility("default"))) void *EwLoadResource(const void *res, con
             if (!g_stock[i] || g_stock[i] != res) continue;
             if (!at[i].served) break;
             if (!(++g_served & 7)) TG_LOG(H, TG_INFO, "atlases served: %u", g_served);
-            return real(&at[i].variant, vmt);
+            void *bitmap = real(&at[i].variant, vmt);
+            if (configuring_font && at[i].kiss && bitmap) kiss_cell_height = ATLAS[i].ch;
+            return bitmap;
         }
     }
     return real(res, vmt);
@@ -170,7 +202,24 @@ __attribute__((visibility("default"))) void DuDisplayPortView__Done(void *view) 
     if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView__Done");
     void *expected = view;
     __atomic_compare_exchange_n(&g_view, &expected, NULL, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    expected = view;
+    __atomic_compare_exchange_n(&g_redraw_view, &expected, NULL, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     if (real) real(view);
+}
+
+/* setConfig queues this handler, which removes every existing character item.
+ * Redraw the most recently received rows after that clear, even if the FC is
+ * showing a static menu and sends no new DisplayPort frame. */
+__attribute__((visibility("default"))) void MxDisplayPortDisplayPort_OnConfigChanged(void *display) {
+    static void (*real)(void *);
+    if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "MxDisplayPortDisplayPort_OnConfigChanged");
+    if (!real) return;
+    real(display);
+    void *view = __atomic_exchange_n(&g_redraw_view, NULL, __ATOMIC_ACQ_REL);
+    if (view && view == __atomic_load_n(&g_view, __ATOMIC_ACQUIRE)) {
+        void (*rows)(void *) = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_onDisplayPortRows");
+        if (rows) rows(view);
+    }
 }
 
 /* on the UI thread (EwLoadResource and every Embedded Wizard call must stay there): ask the view to
@@ -180,7 +229,10 @@ static void reload_on_ui(void *arg) {
     (void)arg;
     void *view = __atomic_load_n(&g_view, __ATOMIC_ACQUIRE);
     void (*real)(void *) = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_onConfigChanged");
-    if (view && real) real(view);
+    if (view && real) {
+        __atomic_store_n(&g_redraw_view, view, __ATOMIC_RELEASE);
+        real(view);
+    }
 }
 
 /* ---- settings ------------------------------------------------------------------ */
@@ -214,8 +266,18 @@ static int apply_config(void) {
     int have_files = H->path(TG_PATH_KIND_FILES, NULL, files, sizeof files) >= 0;
     int have_data = H->path(TG_PATH_KIND_DATA, NULL, data, sizeof data) >= 0;
 
+    char kiss[16] = "off", kiss_path[512];
+    H->cfg_get(NULL, "kiss_ultra", kiss, sizeof kiss);
+    dpack *kiss_pack = NULL;
+    if (!strcmp(kiss, "on") && have_files) {
+        snprintf(kiss_path, sizeof kiss_path, "%s/assets/kiss-ultra.dpf", files);
+        kiss_pack = pack_load(kiss_path, NULL);
+        if (kiss_pack && atlas_check(kiss_pack, FC_INAV)) kiss_pack = NULL;
+        if (!kiss_pack) TG_LOG(H, TG_WARN, "KISS Ultra atlas missing or invalid; using BF/INAV settings");
+    }
+    kiss_menu_sync(kiss_pack != NULL);
     dpack *pick[FCS];
-    for (int fc = 0; fc < FCS; fc++) pick[fc] = resolve(fc, have_files ? files : NULL, have_data ? data : NULL);
+    for (int fc = 0; fc < FCS; fc++) pick[fc] = kiss_pack ? kiss_pack : resolve(fc, have_files ? files : NULL, have_data ? data : NULL);
     if (!pick[FC_BF] && !pick[FC_INAV]) {
         __atomic_store_n(&g_at, NULL, __ATOMIC_RELEASE);
         TG_LOG(H, TG_INFO, "ready: DJI's own OSD atlases (nothing served)");
@@ -229,7 +291,10 @@ static int apply_config(void) {
     }
     for (int i = 0; i < ATLASES; i++) {
         dpack *p = pick[ATLAS[i].fc];
-        if (p) atlas_fill(&fresh[i], i, p, pack_sheet(p, ATLAS[i].name));
+        if (p) {
+            atlas_fill(&fresh[i], i, p, pack_sheet(p, ATLAS[kiss_pack ? 2 + i % 2 : i].name));
+            fresh[i].kiss = kiss_pack != NULL;
+        }
     }
     /* the previous set stays allocated: an object built around it may still be drawn */
     __atomic_store_n(&g_at, fresh, __ATOMIC_RELEASE);
@@ -241,6 +306,7 @@ static int apply_config(void) {
 __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
     H = host;
     g_display = H->service_get(TG_SERVICE_DISPLAY, 2);
+    if (kiss_menu_init(host)) TG_LOG(H, TG_WARN, "KISS Ultra menu choice unavailable");
     apply_config();
     return goggles_font_init(host);
 }

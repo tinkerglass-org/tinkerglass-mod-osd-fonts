@@ -1,0 +1,1 @@
+Copy the fonts files to the root of your sd card on goggles and enable Extended fonts in OSD ULTRA SETUP.

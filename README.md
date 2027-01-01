@@ -1,5 +1,15 @@
 # osd_fonts
 
+KISS Ultra support: in the goggles choose **Settings → Display → Flight Controller → KISS Ultra**.
+This adds a third choice beside Betaflight and INAV, enables both KISS BIN font pages,
+and uses INAV transport internally. Choosing ordinary Betaflight or INAV disables
+KISS mode. The choice is saved across UI restarts.
+
+You can also select **INAV** in that list and enable **KISS Ultra** in the mod panel
+(`kiss_ultra=on`). INAV transport is required for the extended page; Betaflight
+transport cannot carry its page bit. The font source is only the four supplied BIN files.
+See [KISS Ultra notes](docs/kiss-ultra.md) for protocol and validation details.
+
 Choose the typefaces of the OSD. Two parts, each with its own settings, that work independently:
 
 - **The flight controller's overlay** (`bf_font`, `inav_font`): what a Betaflight or INAV flight
@@ -7,8 +17,9 @@ Choose the typefaces of the OSD. Two parts, each with its own settings, that wor
 - **The goggles' own readouts** (`goggles_font`): the voltage, battery, timer and bitrate the
   goggles draw themselves.
 
-Both are drawn by different paths of the UI, so the mod has one hook for each (`osd_fonts.c`,
-`goggles_font.c`). The rest of the UI is not touched, and nothing is written to disk.
+Both are drawn by different paths of the UI, so the mod has one hook for each (`src/mod.c`,
+`src/goggles_font.c`). The KISS extension also adds the Flight Controller menu choice and saves its
+profile setting. Font resources are never written to system files.
 
 ## The flight controller's overlay
 

@@ -5,7 +5,8 @@
   // The goggles convert nothing: both files hold the finished pixels.
   import type { PanelClient } from "#tg/panel";
   import { ATLASES, buildFcFile, gridGlyphs, rebuildFcFile, sheetGlyphs, type Fc } from "./atlas.ts";
-  import { drawRow, loadFontFace, ttfGlyphs } from "./canvas.ts";
+  import { drawGrid, drawRow, loadFontFace, ttfGlyphs } from "./canvas.ts";
+  import { KISS_MENU_PREVIEW } from "./kiss-menu.ts";
   import { readSheets } from "./dpf.ts";
   import { decodeMcm, decodeSheetPng, type CellGrid } from "./fontsheet.ts";
   import { buildOfa, drawSample, fontToFaces, ofaGlyphs } from "./ofa.ts";
@@ -21,6 +22,9 @@
   const gfonts = $derived(manifest.config?.goggles_font?.options ?? []);
   const maxKb = $derived(manifest.data?.goggles_pack?.max_kb ?? 512);
   let pick = $state<Record<Fc, string>>({ bf: "dji", inav: "dji" });
+  let kiss = $state("off");
+  let kissCanvas: HTMLCanvasElement | undefined = $state();
+  let kissNote = $state("");
   let gfont = $state("dji");
   // counts uploads: a new file under the same choice redraws its preview
   let uploads = $state({ bf: 0, inav: 0, goggles: 0 });
@@ -66,6 +70,20 @@
     });
   }
 
+  $effect(() => {
+    const el = kissCanvas;
+    if (!el) return;
+    let live = true;
+    (async () => {
+      const bytes = await client.asset("assets/kiss-ultra.dpf");
+      if (!bytes?.length) throw new Error("KISS Ultra atlas is not in this bundle");
+      const [sheet] = readSheets(bytes, ATLASES.inav[0].name);
+      if (!sheet) throw new Error("KISS Ultra HD atlas missing");
+      if (live) drawGrid(el, sheet, KISS_MENU_PREVIEW, 1);
+    })().catch((e) => { if (live) kissNote = errText(e); });
+    return () => { live = false; };
+  });
+
   // the goggles' readouts: the chosen atlas, read back from the goggles and drawn with the 32 px face
   const GSAMPLE = "15.2V 99% 12:34 RC 9 Mbps";
   $effect(() => {
@@ -90,6 +108,7 @@
   $effect(() => {
     client.getConfig().then((c) => {
       for (const fc of FCS) pick[fc] = c[FC[fc].key] ?? String(manifest.config?.[FC[fc].key]?.default ?? "dji");
+      kiss = c.kiss_ultra ?? "off";
       gfont = c.goggles_font ?? String(manifest.config?.goggles_font?.default ?? "dji");
     }).catch((e) => { error = errText(e); });
   });
@@ -97,7 +116,7 @@
   async function set(key: string, value: string) {
     await client.setConfig({ [key]: value });
     const fc = FCS.find((f) => FC[f].key === key);
-    if (fc) pick[fc] = value; else gfont = value;
+    if (fc) pick[fc] = value; else if (key === "kiss_ultra") kiss = value; else gfont = value;
   }
 
   /** A font sheet in this flight controller's code map: Betaflight's has 256 glyphs, INAV's 512. */
@@ -176,6 +195,19 @@
 </script>
 
 <div class="stack fields">
+  <h4>KISS Ultra · DJI WTF</h4>
+  <div class="field">
+    <label class="small">KISS Ultra character map
+      <select value={kiss} onchange={(e) => void set("kiss_ultra", e.currentTarget.value).catch((e) => { error = errText(e); })} disabled={busy}>
+        <option value="off">Off</option><option value="on">KISS Ultra</option>
+      </select>
+    </label>
+    <span class="small muted">In the goggles select Settings → Display → Flight Controller → KISS Ultra. This enables the KISS BIN fonts and INAV transport together. Alternatively select INAV there and enable KISS here. Betaflight cannot carry the second font page.</span>
+    <canvas bind:this={kissCanvas} class="preview" aria-label="KISS Ultra: normal, transparent and absent glyphs"></canvas>
+    <span class="small muted">Both font pages are used together in this synthetic menu. Each cell keeps its own code, page and transparency; blank cells stay empty.</span>
+    {#if kissNote}<span class="small muted">{kissNote}</span>{/if}
+  </div>
+  {#if kiss === "on"}<p class="small muted">The KISS Ultra profile overrides both overlay font choices below.</p>{/if}
   {#each FCS as fc (fc)}
     <h4>{FC[fc].title}</h4>
     <div class="field">

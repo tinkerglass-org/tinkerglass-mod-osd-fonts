@@ -2,6 +2,18 @@ This mod includes the following third-party fonts, OSD font art, and (in its web
 Their licenses are reproduced below, as required.
 
 ===================================================================
+KISS Ultra extended and transparent OSD fonts
+===================================================================
+Author: Alex Fedorov (fedorcomander)
+Project/publisher: KISS Ultra / Ultra FCFC (KissUltra)
+Source: https://github.com/fpv-wtf/msp-osd/commit/c29bf4450a2da4c1ee7a6467efbe35ef414347d3
+Licence: GPL-3.0, from the upstream repository at that commit.
+Full licence: LICENSE-KISS-ULTRA.txt
+Attribution and conversion notice: NOTICE-KISS-ULTRA.txt
+The four original BIN files are unchanged; generated DPF pixels retain
+this font licence. The mod code's AGPL-3.0-or-later does not relicense them.
+
+===================================================================
 Atkinson Hyperlegible 1.006 (fonts)
 ===================================================================
 Copyright 2020 Braille Institute of America, Inc.
