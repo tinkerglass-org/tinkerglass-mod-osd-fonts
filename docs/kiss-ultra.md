@@ -27,9 +27,13 @@ the UI thread. A separate child-item table avoids growing DJI's fixed
 the view invalidates the lookup cache.
 
 Host tests cover the bottom-right cell (59,21), all 1320 cells, mixed pages,
-page-bit-only updates, blanking and view lifetime under ASan/UBSan. The Visor
-canvas is awaiting on-device confirmation; the FONT TEST overflow fix below
-has already been confirmed on the goggles.
+page-bit-only updates, blanking and view lifetime under ASan/UBSan. New items
+are temporarily locked against EW garbage collection until attached to their
+parent. On Goggles 3 / firmware 01.00.1600 with Ultra B69 Visor, raw capture,
+the resized second FONT TEST page and return to the normal HUD were observed.
+The normal HUD included right/bottom elements beyond the old 53×20 canvas.
+Exhaustive filling of every cell on hardware and persistence across a power
+cycle remain review checks.
 
 ## Both pages in one frame
 

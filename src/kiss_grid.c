@@ -16,6 +16,7 @@ static kiss_frame frame;
 static void *grid_parent, *grid_view, *items[KISS_CELLS];
 
 static void *(*new_object)(const void *, unsigned long);
+static void (*lock_object)(void *), (*unlock_object)(void *);
 static void (*set_bounds)(void *, grid_rect);
 static void (*set_group)(void *, void *);
 static void (*add_child)(void *, void *, int);
@@ -25,6 +26,8 @@ static const void *item_vmt;
 static pthread_once_t render_once = PTHREAD_ONCE_INIT;
 static void resolve_render(void) {
     new_object = (void *(*)(const void *, unsigned long))dlsym(RTLD_NEXT, "EwNewObjectIndirect");
+    lock_object = (void (*)(void *))dlsym(RTLD_NEXT, "EwLockObject");
+    unlock_object = (void (*)(void *))dlsym(RTLD_NEXT, "EwUnlockObject");
     set_bounds = (void (*)(void *, grid_rect))dlsym(RTLD_NEXT, "CoreRectView__OnSetBounds");
     set_group = (void (*)(void *, void *))dlsym(RTLD_NEXT, "ViewsGroup_OnSetGroup");
     add_child = (void (*)(void *, void *, int))dlsym(RTLD_NEXT, "CoreGroup__Add");
@@ -113,7 +116,7 @@ void kiss_grid_done(void *view) {
 static int draw_visor(void *parent) {
     if (!render_visor) return 0;
     pthread_once(&render_once, resolve_render);
-    if (!new_object || !set_bounds || !set_group || !add_child || !remove_child || !set_scroll || !item_vmt)
+    if (!new_object || !lock_object || !unlock_object || !set_bounds || !set_group || !add_child || !remove_child || !set_scroll || !item_vmt)
         return 0;
     uint16_t cells[KISS_CELLS];
     pthread_mutex_lock(&frame_lock);
@@ -134,11 +137,15 @@ static int draw_visor(void *parent) {
         if (!items[i] && code) {
             void *item = new_object(item_vmt, 0);
             if (!item) continue;
+            /* Until Add establishes an EW graph reference, native setters may
+             * allocate; an external C local alone is not a GC root. */
+            lock_object(item);
             int x = x0 + (i % KISS_COLS) * 32, y = y0 + (i / KISS_COLS) * 48;
             set_bounds(item, (grid_rect){x, y, x + 32, y + 48});
             set_group(item, font_group);
             add_child(parent, item, 0);
             items[i] = item;
+            unlock_object(item);
         }
         if (items[i]) set_scroll(items[i], (grid_point){-(int)(code & 15) * 32, -(int)(code >> 4) * 48});
     }

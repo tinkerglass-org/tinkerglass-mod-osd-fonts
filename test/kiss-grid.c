@@ -14,6 +14,9 @@ static int native_packets, native_draws, allocated, removed, queued, redraws;
 static void (*pending_callback)(void *);
 static void *pending_arg;
 static test_item *owned[KISS_CELLS];
+static void *locked;
+static void lock_item(void *item) { assert(!locked); locked = item; }
+static void unlock_item(void *item) { assert(locked == item && ((test_item *)item)->parent); locked = NULL; }
 static int receive(unsigned int channel, const void *packet) { (void)channel; (void)packet; native_packets++; return 9; }
 static void stock_draw(void *p, void *rows) { (void)p; (void)rows; native_draws++; }
 static void *create(const void *type, unsigned long arg) {
@@ -21,8 +24,8 @@ static void *create(const void *type, unsigned long arg) {
     test_item *item = calloc(1, sizeof *item); assert(item);
     owned[allocated++] = item; return item;
 }
-static void bounds(void *item, grid_rect rect) { ((test_item *)item)->bounds = rect; }
-static void group(void *item, void *shared) { ((test_item *)item)->group = shared; }
+static void bounds(void *item, grid_rect rect) { assert(locked == item); ((test_item *)item)->bounds = rect; }
+static void group(void *item, void *shared) { assert(locked == item); ((test_item *)item)->group = shared; }
 static void add(void *p, void *item, int order) { assert(p == parent && !order); ((test_item *)item)->parent = p; }
 static void remove_item(void *p, void *item) {
     assert(p == parent && ((test_item *)item)->parent == p);
@@ -43,6 +46,8 @@ static void *test_dlsym(void *handle, const char *name) {
     if (!strcmp(name, "DisplayPortProcess")) return receive;
     if (!strcmp(name, "MxDisplayPortDisplayPort_DrawScreen")) return stock_draw;
     if (!strcmp(name, "EwNewObjectIndirect")) return create;
+    if (!strcmp(name, "EwLockObject")) return lock_item;
+    if (!strcmp(name, "EwUnlockObject")) return unlock_item;
     if (!strcmp(name, "CoreRectView__OnSetBounds")) return bounds;
     if (!strcmp(name, "ViewsGroup_OnSetGroup")) return group;
     if (!strcmp(name, "CoreGroup__Add")) return add;
@@ -89,7 +94,7 @@ int main(void) {
     assert(!queued && !allocated);
     packet(draw, 1); packet(draw, 1);
     assert(queued == 1 && !allocated); run_ui();
-    assert(redraws == 1 && allocated == 1320 && !memcmp(original, parent, sizeof parent));
+    assert(redraws == 1 && allocated == 1320 && !locked && !memcmp(original, parent, sizeof parent));
     test_item *first = items[0], *last = items[1319];
     assert(first->bounds.x1 == 0 && first->bounds.y1 == 12);
     assert(last->bounds.x1 == 1888 && last->bounds.y1 == 1020 && last->bounds.x2 == 1920 && last->bounds.y2 == 1068);
