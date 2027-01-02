@@ -62,25 +62,31 @@ export async function loadFontFace(file: File): Promise<string> {
   return family;
 }
 
-/** Draw a line of codes from an atlas, 2x, over the dark grey the preview sits on. */
+/** Draw a line of codes from an atlas, 2x, over the preview background. */
 export function drawRow(canvas: HTMLCanvasElement, sheet: Sheet, codes: number[], scale = 2): void {
-  const w = sheet.cw * codes.length;
+  drawGrid(canvas, sheet, [codes], scale);
+}
+
+/** Codes retain their page per cell, including mixed pages in the same row. */
+export function drawGrid(canvas: HTMLCanvasElement, sheet: Sheet, rows: readonly (readonly number[])[], scale = 2): void {
+  const cols = Math.max(0, ...rows.map((r) => r.length));
+  const w = sheet.cw * cols, h = sheet.ch * rows.length;
   const flat = document.createElement("canvas");
   flat.width = w;
-  flat.height = sheet.ch;
+  flat.height = h;
   const fctx = flat.getContext("2d")!;
-  const img = fctx.createImageData(w, sheet.ch);
-  codes.forEach((code, i) => {
-    const r = Math.floor(code / 16), c = code % 16;
-    if (r >= sheet.rows) return;
+  const img = fctx.createImageData(w, h);
+  rows.forEach((codes, row) => codes.forEach((code, col) => {
+    if (!Number.isInteger(code) || code < 0 || code >= sheet.cols * sheet.rows) return;
+    const r = Math.floor(code / sheet.cols), c = code % sheet.cols;
     for (let y = 0; y < sheet.ch; y++) {
       const src = ((r * sheet.ch + y) * sheet.w + c * sheet.cw) * 4;
-      img.data.set(sheet.rgba.subarray(src, src + sheet.cw * 4), (y * w + i * sheet.cw) * 4);
+      img.data.set(sheet.rgba.subarray(src, src + sheet.cw * 4), ((row * sheet.ch + y) * w + col * sheet.cw) * 4);
     }
-  });
+  }));
   fctx.putImageData(img, 0, 0);
   canvas.width = w * scale;
-  canvas.height = sheet.ch * scale;
+  canvas.height = h * scale;
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#101216";
   ctx.fillRect(0, 0, canvas.width, canvas.height);

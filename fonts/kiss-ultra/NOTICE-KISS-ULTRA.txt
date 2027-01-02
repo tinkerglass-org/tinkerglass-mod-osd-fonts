@@ -1,0 +1,26 @@
+KISS Ultra extended and transparent OSD fonts
+
+Author: Alex Fedorov (GitHub: fedorcomander)
+Project/publisher: KISS Ultra / Ultra FCFC (GitHub: KissUltra)
+
+Original files: font_ultra.bin, font_ultra_2.bin,
+font_ultra_hd.bin, font_ultra_hd_2.bin.
+These source files are unchanged.
+
+Source: fpv-wtf/msp-osd, commit c29bf4450a2da4c1ee7a6467efbe35ef414347d3
+https://github.com/fpv-wtf/msp-osd/commit/c29bf4450a2da4c1ee7a6467efbe35ef414347d3
+The commit is authored by Alex Fedorov and adds these exact four files.
+The supplied files also match the DJI_WTF directory of the official
+KISS Ultra ULTRA_FONTS_B45.zip archive byte for byte.
+https://github.com/KissUltra/wiki/wiki/DJI%3A-Root-Hack
+
+Licence: GNU General Public License, version 3 (GPL-3.0), as published in
+fpv-wtf/msp-osd/LICENSE at the source commit. Full text: LICENSE-KISS-ULTRA.txt.
+No separate per-font licence or additional copyright notice was found in
+that source tree or in the official font archive.
+
+The mod's converter resizes and repacks the original RGBA glyphs into a
+DPF atlas. Those derived font pixels retain the original font licence.
+The mod's own implementation is AGPL-3.0-or-later; it does not relicense
+the font artwork. The author and publisher above are not the author of
+this converter or mod extension.
