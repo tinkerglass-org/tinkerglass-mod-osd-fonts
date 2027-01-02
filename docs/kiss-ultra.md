@@ -49,9 +49,10 @@ or blank immediately removes the previous glyph. No blink/history heuristic
 is used to infer a missing or transparent state.
 
 MSP-OSD forms the code from a character byte and the low attribute bits:
-`code = byte | ((attributes & 3) * 256)`. The mod does not add a new receiver
-or recover a page bit already discarded upstream. The tested DJI INAV path
-preserves extended codes; extending a BF atlas alone cannot recover them.
+`code = byte | ((attributes & 3) * 256)`. The default canvas uses DJI's packed
+INAV rows. The optional Visor canvas captures raw writes before that packing
+and clipping. Neither can recover a page bit already discarded by the FC or
+video transmitter. Extending a BF atlas alone cannot recover it either.
 
 ## Font sources and conversion
 
@@ -136,7 +137,7 @@ changes, the 1024-byte boundary and allocation/queue failures under ASan/UBSan.
 The installed fix logged an accepted 1040-byte row message. A read-only capture
 then contained 254 second-page codes in FONT TEST, and the tester confirmed
 that both pages switched correctly. This validates the overflow fix on that
-hardware; it does not by itself validate the larger Visor canvas.
+hardware. The separate Visor canvas checks are described above.
 
 Protocol references:
 

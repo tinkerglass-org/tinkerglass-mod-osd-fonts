@@ -10,6 +10,12 @@ You can also select **INAV** in that list and enable **KISS Ultra** in the mod p
 transport cannot carry its page bit. The font source is only the four supplied BIN files.
 See [KISS Ultra notes](docs/kiss-ultra.md) for protocol and validation details.
 
+For Ultra B69's **Visor** dialect, choose **B69 Visor · 60×22** in the mod panel
+(`kiss_canvas=visor`) and keep Canvas Mode HD in the goggles. This uses all
+1320 cells with 32×48 BIN glyphs. DJI WTF O3 uses `kiss_canvas=dji` (default).
+Large FONT TEST updates use a complete row-message buffer to avoid DJI's
+1024-byte protobuf limit.
+
 Choose the typefaces of the OSD. Two parts, each with its own settings, that work independently:
 
 - **The flight controller's overlay** (`bf_font`, `inav_font`): what a Betaflight or INAV flight
@@ -19,7 +25,8 @@ Choose the typefaces of the OSD. Two parts, each with its own settings, that wor
 
 Both are drawn by different paths of the UI, so the mod has one hook for each (`src/mod.c`,
 `src/goggles_font.c`). The KISS extension also adds the Flight Controller menu choice and saves its
-profile setting. Font resources are never written to system files.
+profile setting. Its optional Visor path captures raw DisplayPort cells and
+maintains a larger EW child table. Font resources are never written to system files.
 
 ## The flight controller's overlay
 
@@ -38,7 +45,8 @@ atlases, `MxDisplayPort{BF,INAV}{HD,Auto}Font`. Each is a 16-column sheet of cel
 **One setting per flight controller, one finished file each.** A `.dpf` holds that controller's
 two atlases at exactly these sizes, already in the engine's compressed format. The host builds
 it ([web/atlas.ts](web/atlas.ts)); the mod checks it once when a setting or the file changes and
-then hands the engine the stream in place. Nothing is decoded, composed or encoded on the goggles.
+then hands the engine the stream in place. Font pixels are prepared on the host;
+the goggles serve the compressed font streams unchanged.
 
 | `bf_font=` | Text | Symbols |
 |---|---|---|
