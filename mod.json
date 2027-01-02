@@ -24,7 +24,8 @@
       "src": [
         "src/mod.c",
         "src/goggles_font.c",
-        "src/kiss_menu.c"
+        "src/kiss_menu.c",
+        "src/kiss_rows.c"
       ],
       "cflags": [
         "-U_FORTIFY_SOURCE"

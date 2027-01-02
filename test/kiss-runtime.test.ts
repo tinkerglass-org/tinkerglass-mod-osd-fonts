@@ -35,3 +35,16 @@ test("KISS native selector: virtual profile, native INAV, persistence and unrela
     execFileSync(bin, [tmp], { env: { ...process.env, ASAN_OPTIONS: "detect_leaks=0" }, stdio: "pipe" });
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test("KISS row queue: oversized protobuf messages preserve every page bit", () => {
+  const root = resolve(import.meta.dirname, "..");
+  const sdk = [process.env.TG_SDK_ROOT, resolve(root, "../..")]
+    .find((p) => p && existsSync(join(p, "device/sdk/tg.h")));
+  if (!sdk) throw new Error("set TG_SDK_ROOT to a tinkerglass checkout");
+  const tmp = tmpDir("kiss-rows-");
+  try {
+    const bin = join(tmp, "kiss-rows");
+    ccSanitized(bin, join(root, "test/kiss-rows.c"), ["-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", `-I${join(sdk, "device/sdk")}`, "-ldl", "-pthread"]);
+    execFileSync(bin, { env: { ...process.env, ASAN_OPTIONS: "detect_leaks=0" }, stdio: "pipe" });
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});

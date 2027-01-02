@@ -114,6 +114,15 @@ been identified; a page-bit-only change being skipped upstream is a hypothesis,
 not a confirmed cause. This issue remains unresolved and the PR stays a draft.
 Host glyph/atlas tests do not validate the complete FC-to-goggles transport.
 
+An additional row-message hook addresses a candidate cause: the stock protobuf
+push buffer has a 1024-byte slot, although 384 uint32 varints can require more.
+Only KISS row packets whose calculated encoded size exceeds that slot use a
+separate, exactly sized allocation. They use DJI's own protobuf descriptor,
+encoder, allocator and queue; accepted payloads belong to that queue. Smaller
+packets and disabled KISS mode use the original path. An independent protobuf
+round-trip test covers full pages, page-bit-only changes and allocation/queue
+failures. Hardware confirmation is still required.
+
 Protocol references:
 
 * [KISS Ultra wiki](https://github.com/KissUltra/wiki/wiki)

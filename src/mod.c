@@ -46,6 +46,8 @@ TG_MOD("osd_fonts");
 
 int kiss_menu_init(const tg_host *host);
 void kiss_menu_sync(int on);
+void kiss_rows_init(const tg_host *host);
+void kiss_rows_sync(int on);
 int goggles_font_init(const tg_host *host);    /* goggles_font.c */
 
 /* ---- what we hand the engine -------------------------------------------------- */
@@ -276,6 +278,7 @@ static int apply_config(void) {
         if (!kiss_pack) TG_LOG(H, TG_WARN, "KISS Ultra atlas missing or invalid; using BF/INAV settings");
     }
     kiss_menu_sync(kiss_pack != NULL);
+    kiss_rows_sync(kiss_pack != NULL);
     dpack *pick[FCS];
     for (int fc = 0; fc < FCS; fc++) pick[fc] = kiss_pack ? kiss_pack : resolve(fc, have_files ? files : NULL, have_data ? data : NULL);
     if (!pick[FC_BF] && !pick[FC_INAV]) {
@@ -305,6 +308,7 @@ static int apply_config(void) {
 
 __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
     H = host;
+    kiss_rows_init(host);
     g_display = H->service_get(TG_SERVICE_DISPLAY, 2);
     if (kiss_menu_init(host)) TG_LOG(H, TG_WARN, "KISS Ultra menu choice unavailable");
     apply_config();

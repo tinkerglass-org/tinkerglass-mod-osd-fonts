@@ -25,6 +25,8 @@ static void log_msg(char level, const char *mod, const char *fmt, ...) {
 }
 int kiss_menu_init(const tg_host *host) { (void)host; return 0; }
 void kiss_menu_sync(int on) { (void)on; }
+void kiss_rows_init(const tg_host *host) { (void)host; }
+void kiss_rows_sync(int on) { (void)on; }
 int goggles_font_init(const tg_host *host) { (void)host; return 0; }
 static void *load_resource(const void *res, const void *vmt) {
     (void)vmt; loaded = res; return (void *)res;
