@@ -48,6 +48,22 @@ test("both shared KISS atlases round-trip: both pages, real alpha, blank after n
 import { drawGrid } from "../web/canvas.ts";
 import { KISS_MENU_PREVIEW } from "../web/kiss-menu.ts";
 
+test("Visor atlases cover 60x22 with 32x48 cells and retain both HD BIN pages", () => {
+  const source = kissGlyphs([load(true, 0), load(true, 1)], 24, 36);
+  const sheets = readSheets(generateKiss(fileURLToPath(root), true));
+  assert.equal(sheets.length, 2);
+  for (const sheet of sheets) {
+    assert.equal(sheet.cw, 32); assert.equal(sheet.ch, 48);
+    assert.equal(sheet.w, 512); assert.equal(sheet.h, 1536);
+    const output = sheetGlyphs([sheet], false);
+    for (let code = 0; code < 512; code++) {
+      const want = code ? source.cell(code, 32, 48)!.slice() : new Uint8Array(32 * 48 * 4);
+      for (let p = 0; p < want.length; p += 4) if (!want[p + 3]) want[p] = want[p + 1] = want[p + 2] = 0;
+      assert.deepEqual(output.cell(code, 32, 48), want, `Visor ${code}`);
+    }
+  }
+});
+
 test("one menu frame interleaves both pages per cell, including adjacent forms of the same glyph", (t) => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
   let pixels = new Uint8ClampedArray();

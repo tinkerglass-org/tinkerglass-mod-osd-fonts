@@ -48,6 +48,11 @@ int kiss_menu_init(const tg_host *host);
 void kiss_menu_sync(int on);
 void kiss_rows_init(const tg_host *host);
 void kiss_rows_sync(int on);
+void kiss_grid_init(const tg_host *host, const tg_display_api *display, void (*redraw)(void));
+void kiss_grid_sync(int visor);
+void kiss_grid_clear(void *display);
+void kiss_grid_configured(void *view, int visor);
+void kiss_grid_done(void *view);
 int goggles_font_init(const tg_host *host);    /* goggles_font.c */
 
 /* ---- what we hand the engine -------------------------------------------------- */
@@ -90,6 +95,7 @@ typedef struct {
     unsigned short mapping[2];
     unsigned int clut[1];
     int kiss;                           /* the extended KISS character map */
+    int cw, ch;
     int served;                         /* 0: DJI's stays */
 } atlas;
 
@@ -136,32 +142,47 @@ static void atlas_fill(atlas *a, int i, dpack *p, const dsheet *s) {
     a->variant.entries = &a->entry;
     a->variant.count = 1;
     a->served = 1;
+    a->cw = s->cell_w;
+    a->ch = s->cell_h;
 }
 
 /* The BF bitmap and its buffered group are normally clipped to ten rows.
  * Widen only the stock font bounds, inside setConfig after it loaded KISS.
  * No character history: blank cells remain blank on the very next frame. */
 typedef struct { int x1, y1, x2, y2; } kiss_rect;
-static _Thread_local int configuring_font, kiss_cell_height;
+static _Thread_local int configuring_font, kiss_cell_height, kiss_cell_width, stock_cell_height, stock_cell_width;
 
 __attribute__((visibility("default"))) void DuDisplayPortView_setConfig(void *view) {
     static void (*real)(void *);
     if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_setConfig");
     if (!real) return;
-    int previous = configuring_font, previous_height = kiss_cell_height;
+    int previous = configuring_font, previous_height = kiss_cell_height, previous_width = kiss_cell_width;
+    int previous_stock_height = stock_cell_height, previous_stock_width = stock_cell_width;
     configuring_font = 1;
-    kiss_cell_height = 0;
+    kiss_cell_height = kiss_cell_width = 0;
     real(view);
+    kiss_grid_configured(view, kiss_cell_width == 32 && kiss_cell_height == 48);
     kiss_cell_height = previous_height;
+    kiss_cell_width = previous_width;
+    stock_cell_height = previous_stock_height;
+    stock_cell_width = previous_stock_width;
     configuring_font = previous;
 }
 
 __attribute__((visibility("default"))) kiss_rect EwSetRectH(kiss_rect rect, int height) {
     static kiss_rect (*real)(kiss_rect, int);
     if (!real) real = (kiss_rect (*)(kiss_rect, int))dlsym(RTLD_NEXT, "EwSetRectH");
-    if (configuring_font && kiss_cell_height && height == 10 * kiss_cell_height)
+    if (configuring_font && kiss_cell_height && (height == 10 * stock_cell_height || height == 32 * stock_cell_height))
         height = 32 * kiss_cell_height;
     return real ? real(rect, height) : rect;
+}
+
+__attribute__((visibility("default"))) kiss_rect EwSetRectW(kiss_rect rect, int width) {
+    static kiss_rect (*real)(kiss_rect, int);
+    if (!real) real = (kiss_rect (*)(kiss_rect, int))dlsym(RTLD_NEXT, "EwSetRectW");
+    if (configuring_font && kiss_cell_width && width == 16 * stock_cell_width)
+        width = 16 * kiss_cell_width;
+    return real ? real(rect, width) : rect;
 }
 
 /* ---- the hooks ---------------------------------------------------------------- */
@@ -179,7 +200,12 @@ __attribute__((visibility("default"))) void *EwLoadResource(const void *res, con
             if (!at[i].served) break;
             if (!(++g_served & 7)) TG_LOG(H, TG_INFO, "atlases served: %u", g_served);
             void *bitmap = real(&at[i].variant, vmt);
-            if (configuring_font && at[i].kiss && bitmap) kiss_cell_height = ATLAS[i].ch;
+            if (configuring_font && at[i].kiss && bitmap) {
+                kiss_cell_height = at[i].ch;
+                kiss_cell_width = at[i].cw;
+                stock_cell_height = ATLAS[i].ch;
+                stock_cell_width = ATLAS[i].cw;
+            }
             return bitmap;
         }
     }
@@ -202,6 +228,7 @@ __attribute__((visibility("default"))) void DuDisplayPortView_onConfigChanged(vo
 __attribute__((visibility("default"))) void DuDisplayPortView__Done(void *view) {
     static void (*real)(void *);
     if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView__Done");
+    kiss_grid_done(view);
     void *expected = view;
     __atomic_compare_exchange_n(&g_view, &expected, NULL, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
     expected = view;
@@ -216,12 +243,19 @@ __attribute__((visibility("default"))) void MxDisplayPortDisplayPort_OnConfigCha
     static void (*real)(void *);
     if (!real) real = (void (*)(void *))dlsym(RTLD_NEXT, "MxDisplayPortDisplayPort_OnConfigChanged");
     if (!real) return;
+    kiss_grid_clear(display);
     real(display);
     void *view = __atomic_exchange_n(&g_redraw_view, NULL, __ATOMIC_ACQ_REL);
     if (view && view == __atomic_load_n(&g_view, __ATOMIC_ACQUIRE)) {
         void (*rows)(void *) = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_onDisplayPortRows");
         if (rows) rows(view);
     }
+}
+
+static void redraw_received_rows(void) {
+    void *view = __atomic_load_n(&g_view, __ATOMIC_ACQUIRE);
+    void (*rows)(void *) = (void (*)(void *))dlsym(RTLD_NEXT, "DuDisplayPortView_onDisplayPortRows");
+    if (view && rows) rows(view);
 }
 
 /* on the UI thread (EwLoadResource and every Embedded Wizard call must stay there): ask the view to
@@ -241,6 +275,18 @@ static void reload_on_ui(void *arg) {
 
 static const char *const FC_KEY[FCS] = { "bf_font", "inav_font" };
 static const char *const FC_TAG[FCS] = { "bf", "inav" };
+
+static int kiss_atlas_check(dpack *pack, int visor) {
+    if (!visor) return atlas_check(pack, FC_INAV);
+    if (pack->count != 2) return -1;
+    for (int i = 2; i < ATLASES; i++) {
+        const dsheet *s = pack_sheet(pack, ATLAS[i].name);
+        if (!s || s->cell_w != 32 || s->cell_h != 48 || s->rows != 32 ||
+            s->off % 4 || (s->end - s->off) % 4 ||
+            ew_check(pack->file + s->off, s->end - s->off, (size_t)s->frame_w * s->frame_h * 4)) return -1;
+    }
+    return 0;
+}
 
 /* The file `fc`'s setting names, checked, or NULL (dji, missing, or not usable as it is). */
 static dpack *resolve(int fc, const char *files, const char *data) {
@@ -268,17 +314,20 @@ static int apply_config(void) {
     int have_files = H->path(TG_PATH_KIND_FILES, NULL, files, sizeof files) >= 0;
     int have_data = H->path(TG_PATH_KIND_DATA, NULL, data, sizeof data) >= 0;
 
-    char kiss[16] = "off", kiss_path[512];
+    char kiss[16] = "off", canvas[16] = "dji", kiss_path[512];
     H->cfg_get(NULL, "kiss_ultra", kiss, sizeof kiss);
+    H->cfg_get(NULL, "kiss_canvas", canvas, sizeof canvas);
+    int visor = !strcmp(canvas, "visor");
     dpack *kiss_pack = NULL;
     if (!strcmp(kiss, "on") && have_files) {
-        snprintf(kiss_path, sizeof kiss_path, "%s/assets/kiss-ultra.dpf", files);
+        snprintf(kiss_path, sizeof kiss_path, "%s/assets/kiss-ultra%s.dpf", files, visor ? "-visor" : "");
         kiss_pack = pack_load(kiss_path, NULL);
-        if (kiss_pack && atlas_check(kiss_pack, FC_INAV)) kiss_pack = NULL;
+        if (kiss_pack && kiss_atlas_check(kiss_pack, visor)) kiss_pack = NULL;
         if (!kiss_pack) TG_LOG(H, TG_WARN, "KISS Ultra atlas missing or invalid; using BF/INAV settings");
     }
     kiss_menu_sync(kiss_pack != NULL);
     kiss_rows_sync(kiss_pack != NULL);
+    kiss_grid_sync(kiss_pack && visor);
     dpack *pick[FCS];
     for (int fc = 0; fc < FCS; fc++) pick[fc] = kiss_pack ? kiss_pack : resolve(fc, have_files ? files : NULL, have_data ? data : NULL);
     if (!pick[FC_BF] && !pick[FC_INAV]) {
@@ -310,6 +359,7 @@ __attribute__((visibility("default"))) int tg_mod_init(const tg_host *host) {
     H = host;
     kiss_rows_init(host);
     g_display = H->service_get(TG_SERVICE_DISPLAY, 2);
+    kiss_grid_init(H, g_display, redraw_received_rows);
     if (kiss_menu_init(host)) TG_LOG(H, TG_WARN, "KISS Ultra menu choice unavailable");
     apply_config();
     return goggles_font_init(host);

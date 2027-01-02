@@ -23,6 +23,7 @@
   const maxKb = $derived(manifest.data?.goggles_pack?.max_kb ?? 512);
   let pick = $state<Record<Fc, string>>({ bf: "dji", inav: "dji" });
   let kiss = $state("off");
+  let kissGrid = $state("dji");
   let kissCanvas: HTMLCanvasElement | undefined = $state();
   let kissNote = $state("");
   let gfont = $state("dji");
@@ -75,7 +76,7 @@
     if (!el) return;
     let live = true;
     (async () => {
-      const bytes = await client.asset("assets/kiss-ultra.dpf");
+      const bytes = await client.asset(`assets/kiss-ultra${kissGrid === "visor" ? "-visor" : ""}.dpf`);
       if (!bytes?.length) throw new Error("KISS Ultra atlas is not in this bundle");
       const [sheet] = readSheets(bytes, ATLASES.inav[0].name);
       if (!sheet) throw new Error("KISS Ultra HD atlas missing");
@@ -109,6 +110,7 @@
     client.getConfig().then((c) => {
       for (const fc of FCS) pick[fc] = c[FC[fc].key] ?? String(manifest.config?.[FC[fc].key]?.default ?? "dji");
       kiss = c.kiss_ultra ?? "off";
+      kissGrid = c.kiss_canvas ?? "dji";
       gfont = c.goggles_font ?? String(manifest.config?.goggles_font?.default ?? "dji");
     }).catch((e) => { error = errText(e); });
   });
@@ -116,7 +118,8 @@
   async function set(key: string, value: string) {
     await client.setConfig({ [key]: value });
     const fc = FCS.find((f) => FC[f].key === key);
-    if (fc) pick[fc] = value; else if (key === "kiss_ultra") kiss = value; else gfont = value;
+    if (fc) pick[fc] = value; else if (key === "kiss_ultra") kiss = value;
+    else if (key === "kiss_canvas") kissGrid = value; else gfont = value;
   }
 
   /** A font sheet in this flight controller's code map: Betaflight's has 256 glyphs, INAV's 512. */
@@ -195,11 +198,17 @@
 </script>
 
 <div class="stack fields">
-  <h4>KISS Ultra · DJI WTF</h4>
+  <h4>KISS Ultra · DJI WTF / Visor</h4>
   <div class="field">
     <label class="small">KISS Ultra character map
       <select value={kiss} onchange={(e) => void set("kiss_ultra", e.currentTarget.value).catch((e) => { error = errText(e); })} disabled={busy}>
         <option value="off">Off</option><option value="on">KISS Ultra</option>
+      </select>
+    </label>
+    <label class="small">FC canvas dialect
+      <select value={kissGrid} onchange={(e) => void set("kiss_canvas", e.currentTarget.value).catch((e) => { error = errText(e); })} disabled={busy}>
+        <option value="dji">DJI WTF O3 · stock canvas</option>
+        <option value="visor">B69 Visor · 60×22</option>
       </select>
     </label>
     <span class="small muted">In the goggles select Settings → Display → Flight Controller → KISS Ultra. This enables the KISS BIN fonts and INAV transport together. Alternatively select INAV there and enable KISS here. Betaflight cannot carry the second font page.</span>

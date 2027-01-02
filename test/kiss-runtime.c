@@ -27,6 +27,11 @@ int kiss_menu_init(const tg_host *host) { (void)host; return 0; }
 void kiss_menu_sync(int on) { (void)on; }
 void kiss_rows_init(const tg_host *host) { (void)host; }
 void kiss_rows_sync(int on) { (void)on; }
+void kiss_grid_init(const tg_host *host, const tg_display_api *display, void (*redraw)(void)) { (void)host; (void)display; (void)redraw; }
+void kiss_grid_sync(int visor) { (void)visor; }
+void kiss_grid_clear(void *display) { (void)display; }
+void kiss_grid_configured(void *view, int visor) { (void)view; (void)visor; }
+void kiss_grid_done(void *view) { (void)view; }
 int goggles_font_init(const tg_host *host) { (void)host; return 0; }
 static void *load_resource(const void *res, const void *vmt) {
     (void)vmt; loaded = res; return (void *)res;
@@ -34,6 +39,7 @@ static void *load_resource(const void *res, const void *vmt) {
 static kiss_rect rect_height(kiss_rect r, int height) {
     heights[loads++] = height; r.y2 = r.y1 + height; return r;
 }
+static kiss_rect rect_width(kiss_rect r, int width) { r.x2 = r.x1 + width; return r; }
 static void configure(void *view) {
     (void)view;
     EwLoadResource(&stock_id[configuring_index], NULL);
@@ -49,6 +55,7 @@ static void *test_dlsym(void *handle, const char *name) {
     if (!strcmp(name, "EwLoadResource")) return load_resource;
     if (!strcmp(name, "DuDisplayPortView_setConfig")) return configure;
     if (!strcmp(name, "EwSetRectH")) return rect_height;
+    if (!strcmp(name, "EwSetRectW")) return rect_width;
     if (!strcmp(name, "DuDisplayPortView_onConfigChanged")) return config_changed;
     if (!strcmp(name, "MxDisplayPortDisplayPort_OnConfigChanged")) return clear_display;
     if (!strcmp(name, "DuDisplayPortView_onDisplayPortRows")) return redraw_rows;
@@ -98,5 +105,22 @@ int main(void) {
     assert(!g_redraw_view && !g_view);
     MxDisplayPortDisplayPort_OnConfigChanged(&stock_id[1]);
     assert(cleared == 3 && drawn == 1);
+    dpack *visor = pack_load("assets/kiss-ultra-visor.dpf", NULL);
+    assert(visor && !kiss_atlas_check(visor, 1) && atlas_check(visor, FC_INAV));
+    assert(kiss_atlas_check(pack, 1));
+    visor->s[0].cell_h--;
+    assert(kiss_atlas_check(visor, 1));
+    visor->s[0].cell_h++;
+    for (int i = 0; i < 4; i++) {
+        atlas_fill(&g_at[i], i, visor, pack_sheet(visor, ATLAS[2 + i % 2].name));
+        g_at[i].kiss = 1;
+        configuring_index = i; loads = 0; DuDisplayPortView_setConfig(NULL);
+        assert(heights[0] == 1536 && heights[1] == 123);
+    }
+    configuring_font = 1; kiss_cell_width = 32; stock_cell_width = 36;
+    assert(EwSetRectW((kiss_rect){0}, 576).x2 == 512);
+    assert(EwSetRectW((kiss_rect){0}, 123).x2 == 123);
+    configuring_font = 0;
+    assert(EwSetRectW((kiss_rect){0}, 576).x2 == 576);
     puts("KISS runtime: on/off, four atlas resources, scoped BF bounds: OK");
 }

@@ -13,3 +13,6 @@ for (const [name, bytes] of Object.entries(generate(import.meta.dirname))) {
 const kiss = generateKiss(import.meta.dirname);
 writeFileSync(join(import.meta.dirname, "assets/kiss-ultra.dpf"), kiss);
 console.log(`assets/kiss-ultra.dpf: ${kiss.length} bytes`);
+const visor = generateKiss(import.meta.dirname, true);
+writeFileSync(join(import.meta.dirname, "assets/kiss-ultra-visor.dpf"), visor);
+console.log(`assets/kiss-ultra-visor.dpf: ${visor.length} bytes`);

@@ -11,6 +11,26 @@ The font remains KISS Ultra; INAV here selects the transport, not the artwork.
 The FC must send native KISS extended codes, such as its DJI WTF dialect;
 a BF-remapped DJI dialect needs the existing Betaflight font choices instead.
 
+## Ultra B69 Visor canvas
+
+For the FC's **Visor** dialect, choose **B69 Visor · 60×22** in this mod's
+**FC canvas dialect** setting (`kiss_canvas=visor`), together with KISS Ultra
+and Canvas Mode HD in the goggles. For DJI WTF O3, keep the default
+`kiss_canvas=dji`.
+
+Visor uses all 1320 cells and a 32×48 version of the HD BIN artwork. On a
+1920×1080 display the grid occupies 1920×1056 pixels, centred vertically.
+The mod captures raw DisplayPort writes before DJI's 53×20 clipping, retains
+page bits per cell, and publishes them only at DRAW_SCREEN. EW work stays on
+the UI thread. A separate child-item table avoids growing DJI's fixed
+1060-entry array. Clearing/reconfiguring removes its children, and destroying
+the view invalidates the lookup cache.
+
+Host tests cover the bottom-right cell (59,21), all 1320 cells, mixed pages,
+page-bit-only updates, blanking and view lifetime under ASan/UBSan. The Visor
+canvas is awaiting on-device confirmation; the FONT TEST overflow fix below
+has already been confirmed on the goggles.
+
 ## Both pages in one frame
 
 Each BIN file contains 256 consecutive straight-alpha RGBA glyphs. `_2.bin`

@@ -25,7 +25,8 @@
         "src/mod.c",
         "src/goggles_font.c",
         "src/kiss_menu.c",
-        "src/kiss_rows.c"
+        "src/kiss_rows.c",
+        "src/kiss_grid.c"
       ],
       "cflags": [
         "-U_FORTIFY_SOURCE"
@@ -69,6 +70,14 @@
     }
   },
   "config": {
+    "kiss_canvas": {
+      "type": "enum",
+      "label": "KISS Ultra canvas",
+      "default": "dji",
+      "live": true,
+      "options": ["dji", "visor"],
+      "help": "Match the FC dialect: DJI WTF O3 uses the stock canvas; B69 Visor uses all 60x22 cells with 32x48 glyphs. Keep Canvas Mode HD in the goggles."
+    },
     "bf_font": {
       "type": "enum",
       "label": "Betaflight overlay font",
@@ -129,7 +138,9 @@
   "capabilities": [
     "changes the font of the flight controller's OSD overlay",
     "changes the typeface of the goggles' own OSD text",
-    "adds a KISS Ultra choice to the goggles Flight Controller menu and saves its font profile setting"
+    "adds a KISS Ultra choice to the goggles Flight Controller menu and saves its font profile setting",
+    "allocates complete protobuf row messages when KISS updates exceed DJI's 1024-byte push buffer",
+    "captures raw DisplayPort cells and draws a 60x22 canvas for the optional Ultra B69 Visor dialect"
   ],
   "links": {
     "source": "https://github.com/tinkerglass-org/tinkerglass-mod-osd-fonts",

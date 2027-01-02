@@ -26,11 +26,12 @@ export function kissGlyphs(pages: readonly Uint8Array[], sw: number, sh: number)
   } };
 }
 
-export function generateKiss(dir: string): Uint8Array {
+export function generateKiss(dir: string, visor = false): Uint8Array {
   const load = (hd: boolean) => kissGlyphs(["", "_2"].map((page) =>
     readFileSync(join(dir, "fonts/kiss-ultra", `font_ultra${hd ? "_hd" : ""}${page}.bin`))), hd ? 24 : 36, hd ? 36 : 54);
   const hd = load(true), sd = load(false);
   // INAV's 512-cell geometry already fits KISS. The runtime shares these two
   // streams between BF and INAV resource descriptors, without duplicating art.
-  return buildDpf(ATLASES.inav.map((shape, i) => buildAtlas("inav", shape, i === 0 ? hd : sd)));
+  return buildDpf(ATLASES.inav.map((shape, i) => buildAtlas("inav",
+    visor ? { ...shape, cw: 32, ch: 48 } : shape, visor || i === 0 ? hd : sd)));
 }
