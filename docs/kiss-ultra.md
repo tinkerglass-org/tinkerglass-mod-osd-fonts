@@ -96,32 +96,23 @@ and passed the platform health check. On-device selection of KISS Ultra was
 checked to retain native INAV value 2; persistence across a restart remains a
 review check.
 
-### Open hardware issue: FONT TEST page changes
+### FONT TEST overflow fix
 
-With Ultra B69 in DJI WTF O3 mode, a subsequent hardware session reproduced
-FONT TEST remaining on its first
-page when the FC's second page was selected. In that state, a read-only capture
-of DJI's received row buffer contained only codes below 0x100 and retained the
-first-page contents. The UI remained responsive, and leaving FONT TEST updated
-the OSD normally. An ordinary Ultra menu delivered 154 second-page codes in
-one frame, including 0x146, 0x153 and 0x1B1, and displayed them correctly.
-The issue therefore does not establish a general limit on second-page glyphs.
+On Goggles 3 / firmware 01.00.1600 with Ultra B69, a full second FONT TEST
+page exceeded DJI's 1024-byte protobuf push-buffer slot. Before the fix, the
+received row buffer retained the first-page contents, although smaller menus
+could deliver and render 154 second-page cells together.
 
-Reselecting the profile and switching Canvas Mode Normal/HD did not restore
-the second FONT TEST page. The font setting was restored to KISS Ultra and the
-canvas to HD after the checks. The origin of the missing page update has not
-been identified; a page-bit-only change being skipped upstream is a hypothesis,
-not a confirmed cause. This issue remains unresolved and the PR stays a draft.
-Host glyph/atlas tests do not validate the complete FC-to-goggles transport.
+The row-message hook keeps DJI's descriptor, encoder, allocator and queue,
+but gives oversized packets an exactly sized allocation. Accepted payloads
+belong to the queue. Smaller packets and disabled KISS mode use the original
+path. Independent protobuf round-trip tests cover full pages, page-bit-only
+changes, the 1024-byte boundary and allocation/queue failures under ASan/UBSan.
 
-An additional row-message hook addresses a candidate cause: the stock protobuf
-push buffer has a 1024-byte slot, although 384 uint32 varints can require more.
-Only KISS row packets whose calculated encoded size exceeds that slot use a
-separate, exactly sized allocation. They use DJI's own protobuf descriptor,
-encoder, allocator and queue; accepted payloads belong to that queue. Smaller
-packets and disabled KISS mode use the original path. An independent protobuf
-round-trip test covers full pages, page-bit-only changes and allocation/queue
-failures. Hardware confirmation is still required.
+The installed fix logged an accepted 1040-byte row message. A read-only capture
+then contained 254 second-page codes in FONT TEST, and the tester confirmed
+that both pages switched correctly. This validates the overflow fix on that
+hardware; it does not by itself validate the larger Visor canvas.
 
 Protocol references:
 
